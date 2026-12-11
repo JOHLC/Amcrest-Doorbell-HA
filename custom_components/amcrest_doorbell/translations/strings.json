@@ -52,6 +52,9 @@
       "ring_volume": {
         "name": "Reported siren volume"
       },
+      "wireless_mac": {
+        "name": "Wi-Fi MAC address"
+      },
       "doorbell_tone": {
         "name": "Doorbell tone"
       },

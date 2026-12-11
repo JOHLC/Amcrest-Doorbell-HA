@@ -306,7 +306,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     device_registry.async_get_or_create(
         config_entry_id=entry.entry_id,
         identifiers={(DOMAIN, device.serial_number)},
-        connections={(dr.CONNECTION_NETWORK_MAC, device.wireless_mac)} if device.wireless_mac else set(),
         manufacturer=device.manufacturer,
         model=device.model,
         name=device.name,

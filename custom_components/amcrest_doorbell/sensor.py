@@ -7,7 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, VOLUME_FIELDS
-from .entity import AmcrestDoorbellSettingEntity
+from .entity import AmcrestDoorbellDiagnosticEntity, AmcrestDoorbellSettingEntity
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
@@ -18,7 +18,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         sensors.extend(AmcrestDoorbellStatusSensor(coordinator, key) for key in
                        ("doorbell_tone", "video_resolution", "night_vision_mode", "backlight_mode"))
         sensors.append(AmcrestDoorbellFrameRateSensor(coordinator, "frame_rate"))
+        sensors.append(AmcrestDoorbellMACSensor(coordinator))
     async_add_entities(sensors)
+
+
+class AmcrestDoorbellMACSensor(AmcrestDoorbellDiagnosticEntity, SensorEntity):
+    """Report the wireless interface address independently of network integrations."""
+
+    _attr_translation_key = "wireless_mac"
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{self._device.serial_number}_wireless_mac"
+        self._attr_native_value = self._device.wireless_mac
 
 
 class AmcrestDoorbellStatusSensor(AmcrestDoorbellSettingEntity, SensorEntity):
