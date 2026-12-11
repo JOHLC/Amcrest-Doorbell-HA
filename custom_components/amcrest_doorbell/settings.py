@@ -11,6 +11,48 @@ MOTION_LEVELS = {1: (40, 20), 2: (40, 8), 3: (60, 8), 4: (70, 3), 5: (80, 1)}
 HUMAN_LEVELS = {"low": "1", "medium": "6", "high": "10"}
 
 
+TONE_FILES = {
+    "Classic Doorbell": "Classic Doorbell.mp3",
+    "Four-Tone Doorbell": "Four-Tone Doorbell.mp3",
+    "Melody": "Melody.mp3",
+}
+NIGHT_MODES = {"on": ("ForceOn", "2"), "off": ("Off", "0"), "auto": ("Auto", "1")}
+VIDEO_PRESETS = {"1080p": (1440, 1080, 1024), "2K": (2560, 1920, 2048)}
+VIDEO_PROFILES = tuple(f"Encode[0].MainFormat[{i}].Video" for i in range(3))
+IR_PROFILES = ("Lighting_V2[0][0][0]", "Lighting_V2[0][1][0]")
+
+
+def night_vision_settings(data: dict[str, str], image: dict[str, str]) -> dict:
+    """The AD410 app updates the infrared lights in profiles zero and one."""
+    if not all(data.get(f"table.{p}.LightType") == "InfraredLight" and f"table.{p}.Mode" in data for p in IR_PROFILES):
+        return {}
+    modes = {data[f"table.{p}.Mode"] for p in IR_PROFILES}
+    color = image.get("table.VideoInOptions[0].DayNightColor")
+    if color is None:
+        return {}
+    return {"night_vision_mode": next((key for key, (ir, daynight) in NIGHT_MODES.items()
+                                      if modes == {ir} and daynight == color), None)}
+
+
+def video_settings(data: dict[str, str]) -> dict:
+    """Report camera encoder configuration and recognize a common resolution across app profiles."""
+    prefix = f"table.{VIDEO_PROFILES[0]}"
+    width, height, fps = (data.get(f"{prefix}.{field}", "") for field in ("Width", "Height", "FPS"))
+    result = {}
+    if fps.isdigit():
+        result["frame_rate"] = int(fps)
+    if width.isdigit() and height.isdigit():
+        result["video_resolution"] = f"{width}×{height}"
+    presets = set()
+    for profile in VIDEO_PROFILES:
+        try:
+            presets.add(tuple(int(data[f"table.{profile}.{key}"]) for key in ("Width", "Height", "BitRate")))
+        except (KeyError, ValueError):
+            return result
+    result["video_preset"] = next((name for name, preset in VIDEO_PRESETS.items() if presets == {preset}), None)
+    return result
+
+
 def motion_settings(data: dict[str, str]) -> dict:
     """Match only complete window-zero pairs observed in the mobile app."""
     result = {"motion_detection_enabled": read_bool(data.get("table.MotionDetect[0].Enable"))}

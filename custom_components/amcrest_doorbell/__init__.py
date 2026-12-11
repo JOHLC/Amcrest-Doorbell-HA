@@ -88,6 +88,7 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
             audio_input_volume = await self.client.async_get_audio_input_volume()
             if self.device.model.upper() == "AD410":
                 detection = await self.client.async_get_detection_settings()
+                detection.update(await self.client.async_get_image_settings(lighting_v2))
                 if monotonic() >= self._next_diagnostics_read:
                     self._diagnostics = await self.client.async_get_device_diagnostics()
                     self._next_diagnostics_read = monotonic() + 300
@@ -96,7 +97,6 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
             return {
                 **detection,
                 **self._diagnostics,
-                "night_vision_mode": lighting_v2.get("table.Lighting_V2[0][0][0].Mode"),
                 "ring_light_enabled": await self.client.async_get_ring_light_enabled(),
                 "logo_overlay_enabled": await self.client.async_get_logo_overlay_enabled(),
                 "infrared_light_enabled": self._lighting_is_on(lighting_v2, 0),
@@ -121,6 +121,8 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
                     await self.client.async_set_setting(key, value)
             except AmcrestDoorbellError as err:
                 raise HomeAssistantError(str(err)) from err
+            if key in {"dst_enabled", "video_preset"}:
+                self._next_diagnostics_read = 0.0
             await self.async_refresh()
             if not self.last_update_success or self.data.get(key) != value:
                 raise HomeAssistantError(f"The doorbell did not confirm {key} at {value}")
@@ -317,8 +319,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     _LOGGER.info("Set up %s for %s", NAME, device.name)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     registry = er.async_get(hass)
-    for legacy_key in ("speaker_volume_1", "speaker_volume_2"):
-        entity_id = registry.async_get_entity_id("number", DOMAIN, f"{device.serial_number}_{legacy_key}")
+    retired = [
+        ("number", "speaker_volume_1"),
+        ("number", "speaker_volume_2"),
+        ("sensor", "talk_volume"),
+        ("sensor", "ring_volume"),
+        ("binary_sensor", "dst_enabled"),
+        ("sensor", "doorbell_tone"),
+        ("sensor", "night_vision_mode"),
+        ("sensor", "backlight_mode"),
+    ]
+    for platform, legacy_key in retired:
+        entity_id = registry.async_get_entity_id(platform, DOMAIN, f"{device.serial_number}_{legacy_key}")
         if entity_id and registry.async_get(entity_id).config_entry_id == entry.entry_id:
             registry.async_remove(entity_id)
     await coordinator.async_start()

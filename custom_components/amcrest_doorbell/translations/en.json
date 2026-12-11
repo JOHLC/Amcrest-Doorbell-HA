@@ -10,9 +10,6 @@
       },
       "motion_event": {
         "name": "Motion event"
-      },
-      "dst_enabled": {
-        "name": "Daylight saving time enabled"
       }
     },
     "event": {
@@ -46,29 +43,14 @@
       }
     },
     "sensor": {
-      "talk_volume": {
-        "name": "Reported speaker volume"
-      },
-      "ring_volume": {
-        "name": "Reported siren volume"
-      },
       "wireless_mac": {
         "name": "Wi-Fi MAC address"
-      },
-      "doorbell_tone": {
-        "name": "Doorbell tone"
       },
       "video_resolution": {
         "name": "Video resolution"
       },
       "frame_rate": {
         "name": "Video frame rate"
-      },
-      "night_vision_mode": {
-        "name": "Night vision mode"
-      },
-      "backlight_mode": {
-        "name": "Backlight mode"
       },
       "sd_card_used": {
         "name": "SD card used"
@@ -89,6 +71,12 @@
       },
       "human_detection": {
         "name": "Human detection"
+      },
+      "dst_enabled": {
+        "name": "Daylight saving time"
+      },
+      "wdr_enabled": {
+        "name": "Wide dynamic range (WDR)"
       }
     },
     "button": {
@@ -98,11 +86,25 @@
     },
     "select": {
       "human_sensitivity": {
-        "name": "Detection sensitivity",
+        "name": "Human Detection sensitivity",
         "state": {
           "low": "Low",
           "medium": "Medium",
           "high": "High"
+        }
+      },
+      "doorbell_tone": {
+        "name": "Doorbell tone"
+      },
+      "video_preset": {
+        "name": "Video resolution preset"
+      },
+      "night_vision_mode": {
+        "name": "Night vision mode",
+        "state": {
+          "on": "On",
+          "off": "Off",
+          "auto": "Auto"
         }
       }
     }

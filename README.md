@@ -12,16 +12,16 @@ If the doorbell is already configured from a manual installation, keep its exist
 
 ## Speaker and siren volume
 
-**Speaker volume** and **Siren volume** set the corresponding `VideoTalkPhoneGeneral` fields. After a write, Home Assistant reads the configuration again. The slider and its **Reported speaker volume** or **Reported siren volume** sensor display the value returned by the doorbell. Changes made outside Home Assistant appear on its next settings poll (about one minute). Existing Talk and Ring entity IDs continue to work.
+**Speaker volume** and **Siren volume** set the corresponding `VideoTalkPhoneGeneral` fields. After a write, Home Assistant reads the configuration again. Each slider displays the value returned by the doorbell. For templates and automations that previously read the reported-volume sensors, use the corresponding number entity. Changes made outside Home Assistant appear on its next settings poll (about one minute). Existing Talk and Ring entity IDs continue to work.
 
 These named controls replace **Speaker volume 1** and **Speaker volume 2**, which addressed separate generic outputs. Automations that used the old sliders can select the named control for the intended function.
 
 On an AD410 running firmware `1.000.00AC002.0.R`, changing each HA slider independently and reopening Amcrest Smart Home confirmed these app labels:
 
-| Home Assistant slider | Read-only sensor | Firmware field | Amcrest Smart Home |
-| --- | --- | --- | --- |
-| Speaker volume | Reported speaker volume | `VideoTalkPhoneGeneral.TalkVolume` | Speaker volume |
-| Siren volume | Reported siren volume | `VideoTalkPhoneGeneral.RingVolume` | Siren volume |
+| Home Assistant slider | Firmware field | Amcrest Smart Home |
+| --- | --- | --- |
+| Speaker volume | `VideoTalkPhoneGeneral.TalkVolume` | Speaker volume |
+| Siren volume | `VideoTalkPhoneGeneral.RingVolume` | Siren volume |
 
 Each test changed only its matching app value. The generic audio outputs and the separate `Sound.AlarmSoundVolume` field stayed at their original values. These checks verified the setting displayed in the app without activating the siren or making a call.
 
@@ -29,9 +29,13 @@ Each test changed only its matching app value. The generic audio outputs and the
 
 **Indicator light** controls the light around the button. **Record audio** controls the local recording audio flag. **Microphone input volume** adjusts the input at the door. **Speaker volume** controls playback at the door.
 
-**Human detection** controls the channel's human-only region rule. **Detection sensitivity** offers Low, Medium, and High. **Motion sensitivity** offers the five app levels and changes the sensitivity and threshold together in the first motion window. These mappings were measured on firmware `1.000.00AC002.0.R`. An unrecognized pair shows as unknown. After a write, Home Assistant reads the setting back. The human controls require exactly one matching rule.
+**Human detection** controls the channel's human-only region rule. **Human Detection sensitivity** offers Low, Medium, and High. **Motion sensitivity** offers the five app levels and changes the sensitivity and threshold together in the first motion window. These mappings were measured on firmware `1.000.00AC002.0.R`. An unrecognized pair shows as unknown. After a write, Home Assistant reads the setting back. The human controls require exactly one matching rule.
 
-**SD card used** and **SD card available** report GiB for the mounted card. Storage, main-stream resolution and frame rate, backlight mode, and the daylight saving time setting refresh every five minutes. Backlight mode is shown when the profiles agree. Tone and infrared mode follow the normal settings poll. **Restart doorbell** sends a manual reboot command.
+**SD card used** and **SD card available** report GiB for the mounted card. Storage and encoder diagnostics refresh every five minutes. **Video resolution** and **Video frame rate** display the dimensions and configured FPS reported by the main encoder.
+
+**Doorbell tone** selects Classic Doorbell, Four-Tone Doorbell, or Melody. **Night vision mode** sets On, Off, or Auto for the infrared lights and the camera’s color mode together. **Wide dynamic range (WDR)** controls image processing in high-contrast scenes. **Daylight saving time** sets the local camera clock’s DST flag.
+
+**Video resolution preset** applies the same encoder profiles as the app. The 1080p preset uses 1440×1080 at 1024 kbps and 2K uses 2560×1920 at 2048 kbps. The selector checks the camera’s advertised resolutions before writing. It leaves frame rate and the substream alone. Settings are read back after a change. **Restart doorbell** sends a manual reboot command.
 
 ## Event stream diagnostics
 
