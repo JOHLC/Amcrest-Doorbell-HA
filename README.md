@@ -16,6 +16,15 @@ If the doorbell is already configured from a manual installation, keep its exist
 
 These named controls replace **Speaker volume 1** and **Speaker volume 2**, which addressed separate generic outputs. Automations that used the old sliders can select the named control for the intended function.
 
+On an AD410 running firmware `1.000.00AC002.0.R`, changing each HA slider independently and reopening Amcrest Smart Home confirmed these app labels:
+
+| Home Assistant slider | Read-only sensor | Firmware field | Amcrest Smart Home |
+| --- | --- | --- | --- |
+| Talk volume | Reported talk volume | `VideoTalkPhoneGeneral.TalkVolume` | Speaker volume |
+| Ring volume | Reported ring volume | `VideoTalkPhoneGeneral.RingVolume` | Siren volume |
+
+Each test changed only its matching app value. The generic audio outputs and the separate `Sound.AlarmSoundVolume` field stayed at their original values. These checks verified the setting displayed in the app without activating the siren or making a call.
+
 ## Event stream diagnostics
 
 The motion sensor follows `VideoMotion` state transitions. The doorbell event and pressed sensor use the same explicit `_DoTalkAction_` invitation as **Last confirmed ring**. A repeated invitation for the same call during the ten-second press pulse counts once. Other camera messages stay internal. Download the integration diagnostics to see the most recent event code, action, and receive time.
