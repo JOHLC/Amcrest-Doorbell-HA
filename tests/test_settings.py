@@ -2,6 +2,7 @@
 
 import unittest
 from unittest.mock import AsyncMock, Mock
+from urllib.parse import parse_qs, urlsplit
 
 from custom_components.amcrest_doorbell.client import AmcrestDoorbellClient, AmcrestDoorbellError
 from custom_components.amcrest_doorbell.settings import MOTION_WINDOW, human_rule_prefix, motion_settings, sd_usage
@@ -52,6 +53,67 @@ class SettingsTests(unittest.IsolatedAsyncioTestCase):
         self.client._get.return_value = {"Error": "Error"}
         with self.assertRaises(AmcrestDoorbellError):
             await self.client.async_set_setting("record_audio", True)
+
+    async def test_tones_encode_filenames_and_read_back_labels(self):
+        for label in ("Classic Doorbell", "Four-Tone Doorbell", "Melody"):
+            self.client._get = AsyncMock(return_value={"OK": "OK"})
+            await self.client.async_set_setting("doorbell_tone", label)
+            args = parse_qs(urlsplit(self.client._get.await_args.args[0]).query)
+            self.assertEqual(args["VideoTalkPhoneGeneral.RingFile"], [label + ".mp3"])
+            self.client._get.return_value = {"table.VideoTalkPhoneGeneral.RingFile": label + ".mp3"}
+            self.assertEqual((await self.client.async_get_doorbell_volumes())["doorbell_tone"], label)
+        with self.assertRaises(ValueError):
+            await self.client.async_set_setting("doorbell_tone", "custom.mp3")
+
+    async def test_night_vision_matches_ir_and_camera_color(self):
+        for label, ir, color in (("on", "ForceOn", "2"), ("off", "Off", "0"), ("auto", "Auto", "1")):
+            lights = {}
+            for profile in (0, 1):
+                prefix = f"table.Lighting_V2[0][{profile}][0]"
+                lights[prefix + ".LightType"] = "InfraredLight"
+                lights[prefix + ".Mode"] = ir
+            image = {"table.VideoInOptions[0].DayNightColor": color, "table.VideoInOptions[0].WideDynamicRange": "0"}
+            self.client._get = AsyncMock(return_value=image)
+            self.assertEqual(await self.client.async_get_image_settings(lights), {"night_vision_mode": label, "wdr_enabled": False})
+            self.client._get.side_effect = [lights, image, {"OK": "OK"}]
+            await self.client.async_set_setting("night_vision_mode", label)
+            query = parse_qs(urlsplit(self.client._get.await_args.args[0]).query)
+            self.assertEqual(query, {"action": ["setConfig"], "VideoInOptions[0].DayNightColor": [color],
+                                     "Lighting_V2[0][0][0].Mode": [ir], "Lighting_V2[0][1][0].Mode": [ir]})
+        self.client._get = AsyncMock(return_value=image)
+        lights["table.Lighting_V2[0][0][0].Mode"] = "Off"
+        self.assertIsNone((await self.client.async_get_image_settings(lights))["night_vision_mode"])
+        lights["table.Lighting_V2[0][0][0].LightType"] = "WhiteLight"
+        self.assertNotIn("night_vision_mode", await self.client.async_get_image_settings(lights))
+
+    async def test_wdr_and_dst_fields(self):
+        for key, field, enabled in (("dst_enabled", "Locales.DSTEnable", "true"),
+                                    ("wdr_enabled", "VideoInOptions[0].WideDynamicRange", "1")):
+            self.client._get = AsyncMock(return_value={"OK": "OK"})
+            await self.client.async_set_setting(key, True)
+            self.assertEqual(parse_qs(urlsplit(self.client._get.await_args.args[0]).query)[field], [enabled])
+
+    async def test_encoder_profiles_and_device_reported_fps(self):
+        from custom_components.amcrest_doorbell.settings import video_settings
+
+        caps = {f"caps.MainFormat[{i}].Video.ResolutionTypes": "1440x1080,2560x1920" for i in range(3)}
+        for label, w, h, rate in (("2K", "2560", "1920", "2048"), ("1080p", "1440", "1080", "1024")):
+            self.client._get = AsyncMock(side_effect=[caps, {"OK": "OK"}])
+            await self.client.async_set_setting("video_preset", label)
+            fields = parse_qs(urlsplit(self.client._get.await_args.args[0]).query)
+            fields.pop("action")
+            expected = {f"Encode[0].MainFormat[{i}].Video.{key}": [value] for i in range(3)
+                        for key, value in (("Width", w), ("Height", h), ("resolution", w + "x" + h), ("BitRate", rate))}
+            self.assertEqual(fields, expected)
+            data = {"table." + k: v[0] for k, v in fields.items()}
+            self.assertNotIn("frame_rate", video_settings(data))
+            data["table.Encode[0].MainFormat[0].Video.FPS"] = "12"
+            self.assertEqual(video_settings(data), {"video_preset": label, "video_resolution": w + "×" + h, "frame_rate": 12})
+        caps.pop("caps.MainFormat[1].Video.ResolutionTypes")
+        self.client._get = AsyncMock(return_value=caps)
+        with self.assertRaises(AmcrestDoorbellError):
+            await self.client.async_set_setting("video_preset", "2K")
+        self.client._get.assert_awaited_once()
 
     def test_sd_empty_full_missing_and_bad_readings(self):
         part = "list.info[0].Detail[0]"

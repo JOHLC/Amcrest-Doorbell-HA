@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass
 import re
 import ssl
 import socket
+from urllib.parse import urlencode
 
 import aiohttp
 import async_timeout
@@ -15,7 +16,10 @@ from aiohttp.helpers import parse_mimetype
 
 from .const import MANUFACTURER, REQUEST_TIMEOUT_SECONDS, VOLUME_FIELDS
 from .digest import DigestAuth
-from .settings import HUMAN_LEVELS, MOTION_LEVELS, MOTION_WINDOW, human_rule_prefix, motion_settings, read_bool, sd_usage
+from .settings import (
+    HUMAN_LEVELS, IR_PROFILES, MOTION_LEVELS, MOTION_WINDOW, NIGHT_MODES, TONE_FILES, VIDEO_PRESETS, VIDEO_PROFILES,
+    human_rule_prefix, motion_settings, night_vision_settings, read_bool, sd_usage, video_settings,
+)
 from .event_stream import STREAM_IDLE_SECONDS, read_messages
 
 SSL_CONTEXT = ssl.create_default_context()
@@ -141,10 +145,40 @@ class AmcrestDoorbellClient:
             result["record_audio"] = enabled
         return result
 
+    async def async_get_image_settings(self, lights: dict[str, str]) -> dict:
+        image = await self._optional_config("VideoInOptions")
+        result = night_vision_settings(lights, image)
+        wdr = image.get("table.VideoInOptions[0].WideDynamicRange")
+        if wdr in ("0", "1"):
+            result["wdr_enabled"] = wdr == "1"
+        return result
+
     async def async_set_setting(self, key: str, value: bool | int | str) -> None:
         """Write only the specific option, preserving schedules and detection regions."""
         if key == "record_audio" and isinstance(value, bool):
             fields = {"Record[0].SaveAudio": str(value).lower()}
+        elif key == "dst_enabled" and isinstance(value, bool):
+            fields = {"Locales.DSTEnable": str(value).lower()}
+        elif key == "doorbell_tone" and value in TONE_FILES:
+            fields = {"VideoTalkPhoneGeneral.RingFile": TONE_FILES[value]}
+        elif key == "night_vision_mode" and value in NIGHT_MODES:
+            image = await self.async_get_image_settings(await self.async_get_lighting_v2())
+            if "night_vision_mode" not in image:
+                raise AmcrestDoorbellError("Could not identify the infrared and image profiles")
+            ir, color = NIGHT_MODES[value]
+            fields = {p + ".Mode": ir for p in IR_PROFILES}
+            fields["VideoInOptions[0].DayNightColor"] = color
+        elif key == "wdr_enabled" and isinstance(value, bool):
+            fields = {"VideoInOptions[0].WideDynamicRange": int(value)}
+        elif key == "video_preset" and value in VIDEO_PRESETS:
+            width, height, rate = VIDEO_PRESETS[value]
+            size = f"{width}x{height}"
+            caps = await self._optional_get("/cgi-bin/encode.cgi?action=getConfigCaps&channel=1")
+            for i in range(len(VIDEO_PROFILES)):
+                if size not in caps.get(f"caps.MainFormat[{i}].Video.ResolutionTypes", "").split(","):
+                    raise AmcrestDoorbellError("The encoder does not advertise this resolution for every app profile")
+            preset = {"resolution": size, "Width": width, "Height": height, "BitRate": rate}
+            fields = {f"{p}.{k}": v for p in VIDEO_PROFILES for k, v in preset.items()}
         elif key == "motion_sensitivity" and type(value) is int and value in MOTION_LEVELS:
             sensitivity, threshold = MOTION_LEVELS[value]
             fields = {MOTION_WINDOW + ".Sensitive": sensitivity, MOTION_WINDOW + ".Threshold": threshold}
@@ -159,7 +193,7 @@ class AmcrestDoorbellClient:
                 fields = {prefix + ".Config.Sensitivity": HUMAN_LEVELS[value]}
         else:
             raise ValueError("Unsupported doorbell setting or value")
-        query = "&".join(f"{field}={setting}" for field, setting in fields.items())
+        query = urlencode(fields, safe="[].")
         response = await self._get(f"/cgi-bin/configManager.cgi?action=setConfig&{query}")
         if "OK" not in response:
             raise AmcrestDoorbellError(f"The doorbell rejected {key}")
@@ -167,16 +201,7 @@ class AmcrestDoorbellClient:
     async def async_get_device_diagnostics(self) -> dict:
         result = sd_usage(await self._optional_get("/cgi-bin/storageDevice.cgi?action=getDeviceAllInfo"))
         encode = await self._optional_config("Encode")
-        video = "table.Encode[0].MainFormat[0].Video."
-        width, height, fps = (encode.get(video + field, "") for field in ("Width", "Height", "FPS"))
-        if width.isdigit() and height.isdigit():
-            result["video_resolution"] = f"{width}×{height}"
-        if fps.isdigit():
-            result["frame_rate"] = int(fps)
-        profiles = await self._optional_config("VideoInBacklight")
-        modes = {v for k, v in profiles.items() if re.fullmatch(r"table\.VideoInBacklight\[0\]\[\d+\]\.Mode", k)}
-        if len(modes) == 1:
-            result["backlight_mode"] = modes.pop()
+        result.update(video_settings(encode))
         locales = await self._optional_config("Locales")
         if (dst := read_bool(locales.get("table.Locales.DSTEnable"))) is not None:
             result["dst_enabled"] = dst
@@ -227,8 +252,8 @@ class AmcrestDoorbellClient:
         """Return the Lighting_V2 configuration."""
         return await self._get("/cgi-bin/configManager.cgi?action=getConfig&name=Lighting_V2")
 
-    async def async_get_doorbell_volumes(self) -> dict[str, int | str]:
-        """Return only the named percentage settings actually reported by the doorbell."""
+    async def async_get_doorbell_volumes(self) -> dict[str, int | str | None]:
+        """Read the named volume levels and tone file from the doorbell."""
         try:
             data = await self._get("/cgi-bin/configManager.cgi?action=getConfig&name=VideoTalkPhoneGeneral")
         except ClientResponseError as err:
@@ -244,7 +269,7 @@ class AmcrestDoorbellClient:
             if 0 <= level <= 100:
                 levels[key] = level
         if tone := data.get("table.VideoTalkPhoneGeneral.RingFile"):
-            levels["doorbell_tone"] = tone.rsplit("/", 1)[-1].removesuffix(".mp3")
+            levels["doorbell_tone"] = next((label for label, file in TONE_FILES.items() if file == tone), None)
         return levels
 
     async def async_get_audio_input_volume(self) -> int:
