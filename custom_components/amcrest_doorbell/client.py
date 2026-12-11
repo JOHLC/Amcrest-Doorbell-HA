@@ -12,7 +12,7 @@ import async_timeout
 from aiohttp import ClientResponseError, ClientSession
 from aiohttp.helpers import parse_mimetype
 
-from .const import MANUFACTURER, REQUEST_TIMEOUT_SECONDS
+from .const import MANUFACTURER, REQUEST_TIMEOUT_SECONDS, VOLUME_FIELDS
 from .digest import DigestAuth
 from .event_stream import STREAM_IDLE_SECONDS, read_messages
 
@@ -138,24 +138,37 @@ class AmcrestDoorbellClient:
         """Return the Lighting_V2 configuration."""
         return await self._get("/cgi-bin/configManager.cgi?action=getConfig&name=Lighting_V2")
 
-    async def async_get_audio_output_volumes(self) -> dict[int, int]:
-        """Return audio output volume values by channel index."""
-        data = await self._get("/cgi-bin/configManager.cgi?action=getConfig&name=AudioOutputVolume")
-        return {
-            0: int(data.get("table.AudioOutputVolume[0]", "0")),
-            1: int(data.get("table.AudioOutputVolume[1]", "0")),
-        }
+    async def async_get_doorbell_volumes(self) -> dict[str, int]:
+        """Return only the named percentage settings actually reported by the doorbell."""
+        try:
+            data = await self._get("/cgi-bin/configManager.cgi?action=getConfig&name=VideoTalkPhoneGeneral")
+        except ClientResponseError as err:
+            if err.status in (400, 404, 405, 501):
+                return {}
+            raise
+        levels = {}
+        for key, field in VOLUME_FIELDS.items():
+            try:
+                level = int(data[f"table.VideoTalkPhoneGeneral.{field}"])
+            except (KeyError, ValueError):
+                continue
+            if 0 <= level <= 100:
+                levels[key] = level
+        return levels
 
     async def async_get_audio_input_volume(self) -> int:
         """Return the audio input volume value."""
         data = await self._get("/cgi-bin/configManager.cgi?action=getConfig&name=AudioInputVolume")
         return int(data.get("table.AudioInputVolume[0]", "0"))
 
-    async def async_set_audio_output_volume(self, channel_index: int, volume: int) -> None:
-        """Set an audio output volume value."""
-        await self._get(
-            f"/cgi-bin/configManager.cgi?action=setConfig&AudioOutputVolume[{channel_index}]={volume}"
-        )
+    async def async_set_doorbell_volume(self, key: str, volume: int) -> None:
+        """Set a named volume and require the device's acknowledgement."""
+        field = VOLUME_FIELDS[key]
+        if not 0 <= volume <= 100:
+            raise ValueError("Volume must be between 0 and 100")
+        result = await self._get(f"/cgi-bin/configManager.cgi?action=setConfig&VideoTalkPhoneGeneral.{field}={volume}")
+        if "OK" not in result:
+            raise AmcrestDoorbellError(f"The doorbell rejected the {field} setting")
 
     async def async_set_audio_input_volume(self, volume: int) -> None:
         """Set the audio input volume value."""

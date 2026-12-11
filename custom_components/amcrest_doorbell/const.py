@@ -13,7 +13,9 @@ EVENT = "event"
 LIGHT = "light"
 NUMBER = "number"
 SWITCH = "switch"
-PLATFORMS = [BINARY_SENSOR, EVENT, LIGHT, NUMBER, SWITCH]
+PLATFORMS = [BINARY_SENSOR, EVENT, LIGHT, NUMBER, "sensor", SWITCH]
+
+VOLUME_FIELDS = {"talk_volume": "TalkVolume", "ring_volume": "RingVolume"}
 
 DEFAULT_PORT = 80
 REQUEST_TIMEOUT_SECONDS = 10
