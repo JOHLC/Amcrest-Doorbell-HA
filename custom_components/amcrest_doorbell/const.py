@@ -6,9 +6,6 @@ DOMAIN = "amcrest_doorbell"
 NAME = "Amcrest Doorbell"
 MANUFACTURER = "Amcrest"
 
-ATTR_EVENT_CODE = "event_code"
-ATTR_EVENT_ACTION = "event_action"
-
 ACTIVE_PROFILE_INDEX = 0
 
 BINARY_SENSOR = "binary_sensor"
@@ -26,7 +23,6 @@ UPDATE_INTERVAL = timedelta(minutes=1)
 DOORBELL_EVENT_RESET_SECONDS = 10
 MOTION_EVENT_RESET_SECONDS = 5
 
-EVENT_CODE_DOORBELL = "_CallRemoveMask"
 EVENT_CODE_MOTION = "VideoMotion"
 
 CONF_SERIAL_NUMBER = "serial_number"

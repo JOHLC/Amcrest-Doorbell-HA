@@ -15,7 +15,12 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
     return {
         "entry": async_redact_data(dict(entry.data), REDACTED_DIAGNOSTICS_KEYS),
         "device": async_redact_data(runtime_data.device.as_dict(), REDACTED_DIAGNOSTICS_KEYS),
-        "coordinator": runtime_data.coordinator.data,
+        "coordinator": {
+            **runtime_data.coordinator.data,
+            "last_event": runtime_data.coordinator.last_event,
+            "motion_detected": runtime_data.coordinator.motion_detected,
+            "doorbell_pressed": runtime_data.coordinator.doorbell_pressed,
+        },
         "event_stream": {
             "connected": runtime_data.coordinator.stream_connected,
             **runtime_data.coordinator.stream_timestamps,

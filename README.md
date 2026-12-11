@@ -12,6 +12,8 @@ If the doorbell is already configured from a manual installation, keep its exist
 
 ## Event stream diagnostics
 
+The motion sensor follows `VideoMotion` state transitions. The doorbell event and pressed sensor use the same explicit `_DoTalkAction_` invitation as **Last confirmed ring**. A repeated invitation for the same call during the ten-second press pulse counts once. Other camera messages stay internal. Download the integration diagnostics to see the most recent event code, action, and receive time.
+
 Open the doorbell device under **Settings → Devices & services → Amcrest Doorbell**. Under **Diagnostic**, **Event stream** shows whether Home Assistant is receiving heartbeats or events. The integration requests a heartbeat every five seconds. If the stream closes or a message stalls for 20 seconds, the sensor disconnects and the integration retries after five seconds.
 
 **Last heartbeat** shows when Home Assistant received a heartbeat, even when the doorbell is quiet. Its displayed timestamp refreshes at most once a minute during normal operation. Download the integration diagnostics to see the latest heartbeat. **Last confirmed ring** records the most recent doorbell call invitation (`_DoTalkAction_` with `Invite`) received by this integration. It stays empty until the first invitation and is restored across normal Home Assistant restarts.

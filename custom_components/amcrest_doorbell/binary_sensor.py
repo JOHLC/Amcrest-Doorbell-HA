@@ -13,7 +13,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import AmcrestDoorbellDataUpdateCoordinator
 from .const import DOMAIN
-from .entity import AmcrestDoorbellEntity
+from .entity import AmcrestDoorbellStreamEntity
 
 
 async def async_setup_entry(
@@ -69,36 +69,55 @@ class AmcrestDoorbellStreamBinarySensor(BinarySensorEntity, RestoreEntity):
         return self.coordinator.stream_timestamps
 
 
-class AmcrestDoorbellButtonBinarySensor(AmcrestDoorbellEntity, BinarySensorEntity):
+class _StreamBinarySensor(AmcrestDoorbellStreamEntity, BinarySensorEntity):
+    """Update on a relevant transition or a change in stream availability."""
+
+    _topic: str
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        for topic in (self._topic, "connection"):
+            self.async_on_remove(async_dispatcher_connect(
+                self.hass, self.coordinator.signal(topic), self.async_write_ha_state
+            ))
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.stream_connected
+
+
+class AmcrestDoorbellButtonBinarySensor(_StreamBinarySensor):
     """Represent the AD410 doorbell press event."""
 
     _attr_name = "Doorbell pressed"
     _attr_translation_key = "doorbell_pressed"
     _attr_device_class = BinarySensorDeviceClass.OCCUPANCY
     _attr_icon = "mdi:doorbell-video"
+    _topic = "doorbell_pressed"
 
     def __init__(self, coordinator) -> None:
         super().__init__(coordinator)
-        self._attr_unique_id = f"{self._device.serial_number}_doorbell_pressed"
+        self._attr_unique_id = f"{coordinator.device.serial_number}_doorbell_pressed"
 
     @property
     def is_on(self) -> bool:
         """Return whether the doorbell was just pressed."""
-        return self.coordinator.data.get("doorbell_pressed", False)
+        return self.coordinator.doorbell_pressed
 
 
-class AmcrestDoorbellMotionBinarySensor(AmcrestDoorbellEntity, BinarySensorEntity):
+class AmcrestDoorbellMotionBinarySensor(_StreamBinarySensor):
     """Represent AD410 motion events from the event stream."""
 
     _attr_name = "Motion event"
     _attr_translation_key = "motion_event"
     _attr_device_class = BinarySensorDeviceClass.MOTION
+    _topic = "motion_detected"
 
     def __init__(self, coordinator) -> None:
         super().__init__(coordinator)
-        self._attr_unique_id = f"{self._device.serial_number}_motion_event"
+        self._attr_unique_id = f"{coordinator.device.serial_number}_motion_event"
 
     @property
     def is_on(self) -> bool:
         """Return whether a motion event is active."""
-        return self.coordinator.data.get("motion_detected", False)
+        return self.coordinator.motion_detected
