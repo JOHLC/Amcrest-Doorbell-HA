@@ -5,6 +5,9 @@
       "doorbell_pressed": {
         "name": "Doorbell pressed"
       },
+      "event_stream": {
+        "name": "Event stream"
+      },
       "motion_event": {
         "name": "Motion event"
       }

@@ -10,6 +10,12 @@ Connect an Amcrest AD410 doorbell to Home Assistant over the local network. Use 
 
 If the doorbell is already configured from a manual installation, keep its existing entry when you switch to Marketplace.
 
+## Event stream diagnostics
+
+Open the doorbell device under **Settings → Devices & services → Amcrest Doorbell**. Under **Diagnostic**, **Event stream** shows whether Home Assistant is receiving heartbeats or events. The integration requests a heartbeat every five seconds. If the stream closes or a message stalls for 20 seconds, the sensor disconnects and the integration retries after five seconds.
+
+**Last heartbeat** shows when Home Assistant received a heartbeat, even when the doorbell is quiet. Its displayed timestamp refreshes at most once a minute during normal operation. Download the integration diagnostics to see the latest heartbeat. **Last confirmed ring** records the most recent doorbell call invitation (`_DoTalkAction_` with `Invite`) received by this integration. It stays empty until the first invitation and is restored across normal Home Assistant restarts.
+
 ## Support
 
 When reporting a problem, include the doorbell model and firmware, the Home Assistant version, the integration version, and the relevant log message. [Report an issue](https://github.com/JOHLC/Amcrest-Doorbell-HA/issues) · [Amcrest HTTP API documentation](https://support.amcrest.com/hc/en-us/articles/360001295952-Amcrest-HTTP-API-SDK)

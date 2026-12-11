@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 import logging
 import time
 from typing import Any
@@ -15,6 +15,7 @@ from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNA
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .client import (
@@ -23,7 +24,6 @@ from .client import (
     AmcrestDoorbellClient,
     AmcrestDoorbellConnectionError,
     AmcrestDoorbellDevice,
-    parse_event_stream_chunk,
 )
 from .const import (
     DOORBELL_EVENT_RESET_SECONDS,
@@ -35,6 +35,7 @@ from .const import (
     PLATFORMS,
     UPDATE_INTERVAL,
 )
+from .event_stream import is_ring_invite, parse_event_message
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,7 +50,7 @@ class AmcrestDoorbellRuntimeData:
     coordinator: "AmcrestDoorbellDataUpdateCoordinator"
 
 
-class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, bool]]):
+class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Coordinate state updates for the Amcrest Doorbell entities."""
 
     def __init__(self, hass: HomeAssistant, client: AmcrestDoorbellClient, device: AmcrestDoorbellDevice) -> None:
@@ -62,7 +63,11 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, bool]
         self.client = client
         self.device = device
         self._event_listener_task: asyncio.Task | None = None
-        self._event_buffer = ""
+        self.stream_health_signal = f"{DOMAIN}_{device.serial_number}_stream_health"
+        self.stream_connected = False
+        self.last_heartbeat: str | None = None
+        self.last_confirmed_ring: str | None = None
+        self._next_heartbeat_update = 0.0
         self._doorbell_reset_handle: asyncio.TimerHandle | None = None
         self._motion_reset_handle: asyncio.TimerHandle | None = None
 
@@ -117,29 +122,42 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, bool]
         """Maintain the long-running event stream connection."""
         while True:
             try:
-                await self.client.async_stream_events(self._handle_event_bytes)
+                await self.client.async_stream_events(self._handle_stream_message)
             except asyncio.CancelledError:
                 raise
             except Exception as err:
                 _LOGGER.debug("Amcrest Doorbell event stream ended unexpectedly: %s", err)
-                await asyncio.sleep(5)
+            finally:
+                if self.stream_connected:
+                    self.stream_connected = False
+                    async_dispatcher_send(self.hass, self.stream_health_signal)
+            await asyncio.sleep(5)
 
-    def _handle_event_bytes(self, data_bytes: bytes) -> None:
-        """Handle one chunk of bytes from the event stream."""
-        self._event_buffer += data_bytes.decode("utf-8", errors="ignore").replace("\r\n", "\n")
-
-        while True:
-            boundary_index = self._event_buffer.find("--myboundary\n")
-            if boundary_index == -1:
+    def _handle_stream_message(self, message: str) -> None:
+        """Publish liveness separately from the settings coordinator."""
+        publish = not self.stream_connected
+        if message == "Heartbeat":
+            self.last_heartbeat = datetime.now(UTC).isoformat()
+            now = self.hass.loop.time()
+            if now >= self._next_heartbeat_update:
+                self._next_heartbeat_update = now + 60
+                publish = True
+        else:
+            event = parse_event_message(message)
+            if event is None:
                 return
-            next_boundary_index = self._event_buffer.find("--myboundary\n", boundary_index + len("--myboundary\n"))
-            if next_boundary_index == -1:
-                return
+            if is_ring_invite(event):
+                self.last_confirmed_ring = datetime.now(UTC).isoformat()
+                publish = True
+            self._handle_event(event)
+        self.stream_connected = True
+        if publish:
+            async_dispatcher_send(self.hass, self.stream_health_signal)
 
-            chunk = self._event_buffer[boundary_index:next_boundary_index]
-            self._event_buffer = self._event_buffer[next_boundary_index:]
-            for event in parse_event_stream_chunk(chunk):
-                self._handle_event(event)
+    @property
+    def stream_timestamps(self) -> dict[str, str | None]:
+        """Return the latest timestamps observed by this listener."""
+        return {"last_heartbeat": self.last_heartbeat, "last_confirmed_ring": self.last_confirmed_ring}
 
     def _handle_event(self, event: dict[str, object]) -> None:
         """Update coordinator data based on an incoming event."""

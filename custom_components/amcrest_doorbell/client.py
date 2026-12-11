@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
-import json
 import ssl
 import socket
 
 import aiohttp
 import async_timeout
 from aiohttp import ClientResponseError, ClientSession
+from aiohttp.helpers import parse_mimetype
 
 from .const import MANUFACTURER, REQUEST_TIMEOUT_SECONDS
 from .digest import DigestAuth
+from .event_stream import STREAM_IDLE_SECONDS, read_messages
 
 SSL_CONTEXT = ssl.create_default_context()
 SSL_CONTEXT.set_ciphers("DEFAULT")
@@ -171,18 +173,23 @@ class AmcrestDoorbellClient:
             command += f"&Lighting_V2[0][0][{light_index}].MiddleLight[0].Light={brightness}"
         await self._get(command)
 
-    async def async_stream_events(self, on_receive) -> None:
-        """Stream events from the doorbell event manager."""
+    async def async_stream_events(self, on_receive: Callable[[str], None]) -> None:
+        """Deliver complete MIME messages until the stream closes or goes idle."""
         response = None
         try:
             auth = DigestAuth(self._username, self._password, self._session)
             response = await auth.request(
                 "GET",
                 f"{self._base_url}/cgi-bin/eventManager.cgi?action=attach&codes=[All]&heartbeat=5",
+                timeout=aiohttp.ClientTimeout(total=None, connect=REQUEST_TIMEOUT_SECONDS, sock_read=STREAM_IDLE_SECONDS),
             )
             response.raise_for_status()
-            async for data, _ in response.content.iter_chunks():
-                on_receive(data)
+            mime = parse_mimetype(response.headers.get("Content-Type", ""))
+            boundary = mime.parameters.get("boundary")
+            if mime.type != "multipart" or not boundary:
+                raise AmcrestDoorbellConnectionError("Missing multipart event stream boundary")
+            async for message in read_messages(response.content, boundary.encode("ascii")):
+                on_receive(message)
         finally:
             if response is not None:
                 response.close()
@@ -211,30 +218,3 @@ class AmcrestDoorbellClient:
             elif line:
                 parsed[line] = line
         return parsed
-
-
-def parse_event_stream_chunk(data: str) -> list[dict[str, object]]:
-    """Parse one normalized multipart event chunk into event dictionaries."""
-    events: list[dict[str, object]] = []
-    for block in data.replace("\r\n", "\n").split("--myboundary\n"):
-        parts = block.split("\n", 3)
-        if len(parts) < 4:
-            continue
-        payload = parts[3].strip()
-        if not payload.startswith("Code="):
-            continue
-
-        event: dict[str, object] = {}
-        for key_value in payload.split(";"):
-            key, value = key_value.split("=", 1)
-            event[key] = value
-
-        if "data" in event and isinstance(event["data"], str):
-            try:
-                event["data"] = json.loads(event["data"])
-            except Exception:
-                pass
-
-        events.append(event)
-
-    return events
