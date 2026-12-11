@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
-from .entity import AmcrestDoorbellEntity
+from .entity import AmcrestDoorbellEntity, AmcrestDoorbellSettingEntity
 
 
 async def async_setup_entry(
@@ -18,12 +18,25 @@ async def async_setup_entry(
 ) -> None:
     """Set up Amcrest Doorbell switch entities."""
     runtime_data = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities(
-        [
-            AmcrestDoorbellMotionDetectionSwitch(runtime_data.coordinator),
-            AmcrestDoorbellLogoOverlaySwitch(runtime_data.coordinator),
-        ]
-    )
+    coordinator = runtime_data.coordinator
+    entities = [AmcrestDoorbellMotionDetectionSwitch(coordinator), AmcrestDoorbellLogoOverlaySwitch(coordinator)]
+    if coordinator.device.model.upper() == "AD410":
+        entities.extend(AmcrestDoorbellSettingSwitch(coordinator, key) for key in ("record_audio", "human_detection"))
+    async_add_entities(entities)
+
+
+class AmcrestDoorbellSettingSwitch(AmcrestDoorbellSettingEntity, SwitchEntity):
+    """Expose a boolean confirmed by a configuration read after each write."""
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.coordinator.data.get(self._key)
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self.coordinator.async_set_setting(self._key, True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self.coordinator.async_set_setting(self._key, False)
 
 
 class AmcrestDoorbellMotionDetectionSwitch(AmcrestDoorbellEntity, SwitchEntity):

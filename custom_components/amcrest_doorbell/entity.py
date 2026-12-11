@@ -50,8 +50,8 @@ class AmcrestDoorbellDiagnosticEntity(AmcrestDoorbellEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
 
-class AmcrestDoorbellVolumeEntity(AmcrestDoorbellEntity):
-    """Expose a named volume from the latest successful device read."""
+class AmcrestDoorbellSettingEntity(AmcrestDoorbellEntity):
+    """Expose a setting from the latest device read."""
 
     def __init__(self, coordinator, key: str) -> None:
         super().__init__(coordinator)
@@ -64,5 +64,5 @@ class AmcrestDoorbellVolumeEntity(AmcrestDoorbellEntity):
         return super().available and self._key in self.coordinator.data
 
     @property
-    def native_value(self) -> int | None:
+    def native_value(self) -> int | float | str | None:
         return self.coordinator.data.get(self._key)

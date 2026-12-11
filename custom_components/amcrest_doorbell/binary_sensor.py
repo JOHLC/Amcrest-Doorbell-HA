@@ -13,7 +13,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import AmcrestDoorbellDataUpdateCoordinator
 from .const import DOMAIN
-from .entity import AmcrestDoorbellStreamEntity
+from .entity import AmcrestDoorbellSettingEntity, AmcrestDoorbellStreamEntity
 
 
 async def async_setup_entry(
@@ -23,13 +23,25 @@ async def async_setup_entry(
 ) -> None:
     """Set up Amcrest Doorbell binary sensors."""
     runtime_data = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities(
-        [
-            AmcrestDoorbellButtonBinarySensor(runtime_data.coordinator),
-            AmcrestDoorbellMotionBinarySensor(runtime_data.coordinator),
-            AmcrestDoorbellStreamBinarySensor(runtime_data.coordinator),
-        ]
-    )
+    coordinator = runtime_data.coordinator
+    entities = [
+        AmcrestDoorbellButtonBinarySensor(coordinator),
+        AmcrestDoorbellMotionBinarySensor(coordinator),
+        AmcrestDoorbellStreamBinarySensor(coordinator),
+    ]
+    if coordinator.device.model.upper() == "AD410":
+        entities.append(AmcrestDoorbellDSTSensor(coordinator, "dst_enabled"))
+    async_add_entities(entities)
+
+
+class AmcrestDoorbellDSTSensor(AmcrestDoorbellSettingEntity, BinarySensorEntity):
+    """Read whether the device has daylight saving time adjustment enabled."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.coordinator.data.get(self._key)
 
 
 class AmcrestDoorbellStreamBinarySensor(BinarySensorEntity, RestoreEntity):

@@ -6,6 +6,7 @@ import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import logging
+from time import monotonic
 from typing import Any
 
 from aiohttp import ClientSession, TCPConnector
@@ -34,6 +35,7 @@ from .const import (
     NAME,
     PLATFORMS,
     UPDATE_INTERVAL,
+    VOLUME_FIELDS,
 )
 from .event_stream import is_ring_invite, parse_event_message
 
@@ -62,7 +64,9 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
             always_update=False,
         )
         self.client = client
-        self._volume_write_lock = asyncio.Lock()
+        self._settings_write_lock = asyncio.Lock()
+        self._next_diagnostics_read = 0.0
+        self._diagnostics: dict[str, Any] = {}
         self.device = device
         self._event_listener_task: asyncio.Task | None = None
         self.stream_health_signal = f"{DOMAIN}_{device.serial_number}_stream_health"
@@ -82,8 +86,17 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
             lighting_v2 = await self.client.async_get_lighting_v2()
             doorbell_volumes = await self.client.async_get_doorbell_volumes()
             audio_input_volume = await self.client.async_get_audio_input_volume()
+            if self.device.model.upper() == "AD410":
+                detection = await self.client.async_get_detection_settings()
+                if monotonic() >= self._next_diagnostics_read:
+                    self._diagnostics = await self.client.async_get_device_diagnostics()
+                    self._next_diagnostics_read = monotonic() + 300
+            else:
+                detection = {"motion_detection_enabled": await self.client.async_get_motion_detection_enabled()}
             return {
-                "motion_detection_enabled": await self.client.async_get_motion_detection_enabled(),
+                **detection,
+                **self._diagnostics,
+                "night_vision_mode": lighting_v2.get("table.Lighting_V2[0][0][0].Mode"),
                 "ring_light_enabled": await self.client.async_get_ring_light_enabled(),
                 "logo_overlay_enabled": await self.client.async_get_logo_overlay_enabled(),
                 "infrared_light_enabled": self._lighting_is_on(lighting_v2, 0),
@@ -98,16 +111,19 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
         except AmcrestDoorbellConnectionError as err:
             raise UpdateFailed(f"Error communicating with doorbell: {err}") from err
 
-    async def async_set_volume(self, key: str, value: int) -> None:
-        """Serialize slider writes and publish the settings read back from the doorbell."""
-        async with self._volume_write_lock:
+    async def async_set_setting(self, key: str, value: bool | int | str) -> None:
+        """Serialize changes and confirm each through a fresh device read."""
+        async with self._settings_write_lock:
             try:
-                await self.client.async_set_doorbell_volume(key, value)
+                if key in VOLUME_FIELDS:
+                    await self.client.async_set_doorbell_volume(key, value)
+                else:
+                    await self.client.async_set_setting(key, value)
             except AmcrestDoorbellError as err:
                 raise HomeAssistantError(str(err)) from err
             await self.async_refresh()
             if not self.last_update_success or self.data.get(key) != value:
-                raise HomeAssistantError(f"The doorbell did not confirm {key} at {value}%")
+                raise HomeAssistantError(f"The doorbell did not confirm {key} at {value}")
 
     async def async_start(self) -> None:
         """Start the event listener task."""
