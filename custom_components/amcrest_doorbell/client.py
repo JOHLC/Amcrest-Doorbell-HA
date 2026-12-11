@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass
 import re
 import ssl
 import socket
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import aiohttp
 import async_timeout
@@ -193,7 +193,8 @@ class AmcrestDoorbellClient:
                 fields = {prefix + ".Config.Sensitivity": HUMAN_LEVELS[value]}
         else:
             raise ValueError("Unsupported doorbell setting or value")
-        query = urlencode(fields, safe="[].")
+        # The AD410 treats a plus sign as a literal character in tone filenames.
+        query = urlencode(fields, safe="[].", quote_via=quote)
         response = await self._get(f"/cgi-bin/configManager.cgi?action=setConfig&{query}")
         if "OK" not in response:
             raise AmcrestDoorbellError(f"The doorbell rejected {key}")

@@ -58,7 +58,11 @@ class SettingsTests(unittest.IsolatedAsyncioTestCase):
         for label in ("Classic Doorbell", "Four-Tone Doorbell", "Melody"):
             self.client._get = AsyncMock(return_value={"OK": "OK"})
             await self.client.async_set_setting("doorbell_tone", label)
-            args = parse_qs(urlsplit(self.client._get.await_args.args[0]).query)
+            query = urlsplit(self.client._get.await_args.args[0]).query
+            self.assertNotIn("+", query)
+            if " " in label:
+                self.assertIn("%20", query)
+            args = parse_qs(query)
             self.assertEqual(args["VideoTalkPhoneGeneral.RingFile"], [label + ".mp3"])
             self.client._get.return_value = {"table.VideoTalkPhoneGeneral.RingFile": label + ".mp3"}
             self.assertEqual((await self.client.async_get_doorbell_volumes())["doorbell_tone"], label)
