@@ -12,8 +12,9 @@ from aiohttp import ClientSession, TCPConnector
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -23,6 +24,7 @@ from .client import (
     AmcrestDoorbellClient,
     AmcrestDoorbellConnectionError,
     AmcrestDoorbellDevice,
+    AmcrestDoorbellError,
 )
 from .const import (
     DOORBELL_EVENT_RESET_SECONDS,
@@ -60,6 +62,7 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
             always_update=False,
         )
         self.client = client
+        self._volume_write_lock = asyncio.Lock()
         self.device = device
         self._event_listener_task: asyncio.Task | None = None
         self.stream_health_signal = f"{DOMAIN}_{device.serial_number}_stream_health"
@@ -77,7 +80,7 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
     async def _async_update_data(self) -> dict[str, Any]:
         try:
             lighting_v2 = await self.client.async_get_lighting_v2()
-            audio_output_volumes = await self.client.async_get_audio_output_volumes()
+            doorbell_volumes = await self.client.async_get_doorbell_volumes()
             audio_input_volume = await self.client.async_get_audio_input_volume()
             return {
                 "motion_detection_enabled": await self.client.async_get_motion_detection_enabled(),
@@ -87,14 +90,24 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
                 "infrared_light_brightness": self._lighting_brightness(lighting_v2, 0),
                 "white_light_enabled": self._lighting_is_on(lighting_v2, 1),
                 "white_light_brightness": self._lighting_brightness(lighting_v2, 1),
-                "speaker_volume_1": audio_output_volumes[0],
-                "speaker_volume_2": audio_output_volumes[1],
+                **doorbell_volumes,
                 "microphone_volume": audio_input_volume,
             }
         except AmcrestDoorbellAuthError as err:
             raise ConfigEntryAuthFailed from err
         except AmcrestDoorbellConnectionError as err:
             raise UpdateFailed(f"Error communicating with doorbell: {err}") from err
+
+    async def async_set_volume(self, key: str, value: int) -> None:
+        """Serialize slider writes and publish the settings read back from the doorbell."""
+        async with self._volume_write_lock:
+            try:
+                await self.client.async_set_doorbell_volume(key, value)
+            except AmcrestDoorbellError as err:
+                raise HomeAssistantError(str(err)) from err
+            await self.async_refresh()
+            if not self.last_update_success or self.data.get(key) != value:
+                raise HomeAssistantError(f"The doorbell did not confirm {key} at {value}%")
 
     async def async_start(self) -> None:
         """Start the event listener task."""
@@ -287,6 +300,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     _LOGGER.info("Set up %s for %s", NAME, device.name)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    registry = er.async_get(hass)
+    for legacy_key in ("speaker_volume_1", "speaker_volume_2"):
+        entity_id = registry.async_get_entity_id("number", DOMAIN, f"{device.serial_number}_{legacy_key}")
+        if entity_id and registry.async_get(entity_id).config_entry_id == entry.entry_id:
+            registry.async_remove(entity_id)
     await coordinator.async_start()
     return True
 

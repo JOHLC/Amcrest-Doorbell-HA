@@ -10,6 +10,12 @@ Connect an Amcrest AD410 doorbell to Home Assistant over the local network. Use 
 
 If the doorbell is already configured from a manual installation, keep its existing entry when you switch to Marketplace.
 
+## Talk and ring volume
+
+**Talk volume** and **Ring volume** set the corresponding `VideoTalkPhoneGeneral` fields on doorbells that report them. After a write, Home Assistant reads the configuration again. The slider and its **Reported talk volume** or **Reported ring volume** sensor display the value returned by the doorbell. Changes made outside Home Assistant appear on its next settings poll (about one minute).
+
+These named controls replace **Speaker volume 1** and **Speaker volume 2**, which addressed separate generic outputs. Automations that used the old sliders can select the named control for the intended function.
+
 ## Event stream diagnostics
 
 The motion sensor follows `VideoMotion` state transitions. The doorbell event and pressed sensor use the same explicit `_DoTalkAction_` invitation as **Last confirmed ring**. A repeated invitation for the same call during the ten-second press pulse counts once. Other camera messages stay internal. Download the integration diagnostics to see the most recent event code, action, and receive time.

@@ -48,3 +48,21 @@ class AmcrestDoorbellDiagnosticEntity(AmcrestDoorbellEntity):
     """Base class for diagnostic-style entities."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+
+class AmcrestDoorbellVolumeEntity(AmcrestDoorbellEntity):
+    """Expose a named volume from the latest successful device read."""
+
+    def __init__(self, coordinator, key: str) -> None:
+        super().__init__(coordinator)
+        self._key = key
+        self._attr_unique_id = f"{self._device.serial_number}_{key}"
+        self._attr_translation_key = key
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._key in self.coordinator.data
+
+    @property
+    def native_value(self) -> int | None:
+        return self.coordinator.data.get(self._key)

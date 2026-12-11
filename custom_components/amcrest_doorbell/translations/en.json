@@ -32,11 +32,19 @@
       "microphone_volume": {
         "name": "Microphone volume"
       },
-      "speaker_volume_1": {
-        "name": "Speaker volume 1"
+      "talk_volume": {
+        "name": "Talk volume"
       },
-      "speaker_volume_2": {
-        "name": "Speaker volume 2"
+      "ring_volume": {
+        "name": "Ring volume"
+      }
+    },
+    "sensor": {
+      "talk_volume": {
+        "name": "Reported talk volume"
+      },
+      "ring_volume": {
+        "name": "Reported ring volume"
       }
     },
     "switch": {
