@@ -10,6 +10,9 @@
       },
       "motion_event": {
         "name": "Motion event"
+      },
+      "dst_enabled": {
+        "name": "Daylight saving time enabled"
       }
     },
     "event": {
@@ -22,7 +25,7 @@
         "name": "Infrared light"
       },
       "ring_light": {
-        "name": "Ring light"
+        "name": "Indicator light"
       },
       "white_light": {
         "name": "White light"
@@ -30,21 +33,45 @@
     },
     "number": {
       "microphone_volume": {
-        "name": "Microphone volume"
+        "name": "Microphone input volume"
       },
       "talk_volume": {
-        "name": "Talk volume"
+        "name": "Speaker volume"
       },
       "ring_volume": {
-        "name": "Ring volume"
+        "name": "Siren volume"
+      },
+      "motion_sensitivity": {
+        "name": "Motion sensitivity"
       }
     },
     "sensor": {
       "talk_volume": {
-        "name": "Reported talk volume"
+        "name": "Reported speaker volume"
       },
       "ring_volume": {
-        "name": "Reported ring volume"
+        "name": "Reported siren volume"
+      },
+      "doorbell_tone": {
+        "name": "Doorbell tone"
+      },
+      "video_resolution": {
+        "name": "Video resolution"
+      },
+      "frame_rate": {
+        "name": "Video frame rate"
+      },
+      "night_vision_mode": {
+        "name": "Night vision mode"
+      },
+      "backlight_mode": {
+        "name": "Backlight mode"
+      },
+      "sd_card_used": {
+        "name": "SD card used"
+      },
+      "sd_card_available": {
+        "name": "SD card available"
       }
     },
     "switch": {
@@ -53,6 +80,27 @@
       },
       "motion_detection": {
         "name": "Motion detection"
+      },
+      "record_audio": {
+        "name": "Record audio"
+      },
+      "human_detection": {
+        "name": "Human detection"
+      }
+    },
+    "button": {
+      "restart_doorbell": {
+        "name": "Restart doorbell"
+      }
+    },
+    "select": {
+      "human_sensitivity": {
+        "name": "Detection sensitivity",
+        "state": {
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High"
+        }
       }
     }
   },

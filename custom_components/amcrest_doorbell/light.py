@@ -30,7 +30,7 @@ async def async_setup_entry(
 class AmcrestDoorbellRingLight(AmcrestDoorbellEntity, LightEntity):
     """Represent the AD410 ring light."""
 
-    _attr_name = "Ring light"
+    _attr_name = "Indicator light"
     _attr_translation_key = "ring_light"
     _attr_color_mode = ColorMode.ONOFF
     _attr_supported_color_modes = {ColorMode.ONOFF}

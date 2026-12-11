@@ -34,13 +34,13 @@ class VolumeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_accepted_write_must_match_device_readback(self):
         coordinator = Mock()
-        coordinator._volume_write_lock = asyncio.Lock()
+        coordinator._settings_write_lock = asyncio.Lock()
         coordinator.client.async_set_doorbell_volume = AsyncMock()
         coordinator.async_refresh = AsyncMock()
         coordinator.last_update_success = True
         coordinator.data = {"talk_volume": 90}
-        await AmcrestDoorbellDataUpdateCoordinator.async_set_volume(coordinator, "talk_volume", 90)
+        await AmcrestDoorbellDataUpdateCoordinator.async_set_setting(coordinator, "talk_volume", 90)
         coordinator.async_refresh.assert_awaited_once()
         with self.assertRaises(HomeAssistantError):
-            await AmcrestDoorbellDataUpdateCoordinator.async_set_volume(coordinator, "talk_volume", 80)
+            await AmcrestDoorbellDataUpdateCoordinator.async_set_setting(coordinator, "talk_volume", 80)
         self.assertEqual(coordinator.data, {"talk_volume": 90})

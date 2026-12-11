@@ -10,9 +10,9 @@ Connect an Amcrest AD410 doorbell to Home Assistant over the local network. Use 
 
 If the doorbell is already configured from a manual installation, keep its existing entry when you switch to Marketplace.
 
-## Talk and ring volume
+## Speaker and siren volume
 
-**Talk volume** and **Ring volume** set the corresponding `VideoTalkPhoneGeneral` fields on doorbells that report them. After a write, Home Assistant reads the configuration again. The slider and its **Reported talk volume** or **Reported ring volume** sensor display the value returned by the doorbell. Changes made outside Home Assistant appear on its next settings poll (about one minute).
+**Speaker volume** and **Siren volume** set the corresponding `VideoTalkPhoneGeneral` fields. After a write, Home Assistant reads the configuration again. The slider and its **Reported speaker volume** or **Reported siren volume** sensor display the value returned by the doorbell. Changes made outside Home Assistant appear on its next settings poll (about one minute). Existing Talk and Ring entity IDs continue to work.
 
 These named controls replace **Speaker volume 1** and **Speaker volume 2**, which addressed separate generic outputs. Automations that used the old sliders can select the named control for the intended function.
 
@@ -20,10 +20,18 @@ On an AD410 running firmware `1.000.00AC002.0.R`, changing each HA slider indepe
 
 | Home Assistant slider | Read-only sensor | Firmware field | Amcrest Smart Home |
 | --- | --- | --- | --- |
-| Talk volume | Reported talk volume | `VideoTalkPhoneGeneral.TalkVolume` | Speaker volume |
-| Ring volume | Reported ring volume | `VideoTalkPhoneGeneral.RingVolume` | Siren volume |
+| Speaker volume | Reported speaker volume | `VideoTalkPhoneGeneral.TalkVolume` | Speaker volume |
+| Siren volume | Reported siren volume | `VideoTalkPhoneGeneral.RingVolume` | Siren volume |
 
 Each test changed only its matching app value. The generic audio outputs and the separate `Sound.AlarmSoundVolume` field stayed at their original values. These checks verified the setting displayed in the app without activating the siren or making a call.
+
+## AD410 settings and SD card
+
+**Indicator light** controls the light around the button. **Record audio** controls the local recording audio flag. **Microphone input volume** adjusts the input at the door. **Speaker volume** controls playback at the door.
+
+**Human detection** controls the channel's human-only region rule. **Detection sensitivity** offers Low, Medium, and High. **Motion sensitivity** offers the five app levels and changes the sensitivity and threshold together in the first motion window. These mappings were measured on firmware `1.000.00AC002.0.R`. An unrecognized pair shows as unknown. After a write, Home Assistant reads the setting back. The human controls require exactly one matching rule.
+
+**SD card used** and **SD card available** report GiB for the mounted card. Storage, main-stream resolution and frame rate, backlight mode, and the daylight saving time setting refresh every five minutes. Backlight mode is shown when the profiles agree. Tone and infrared mode follow the normal settings poll. **Restart doorbell** sends a manual reboot command.
 
 ## Event stream diagnostics
 

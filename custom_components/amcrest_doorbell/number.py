@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, VOLUME_FIELDS
-from .entity import AmcrestDoorbellEntity, AmcrestDoorbellVolumeEntity
+from .entity import AmcrestDoorbellEntity, AmcrestDoorbellSettingEntity
 
 
 async def async_setup_entry(
@@ -20,7 +20,23 @@ async def async_setup_entry(
     """Set up Amcrest Doorbell number entities."""
     coordinator = hass.data[DOMAIN][entry.entry_id].coordinator
     controls = [AmcrestDoorbellVolumeNumber(coordinator, key) for key in VOLUME_FIELDS if key in coordinator.data]
+    if coordinator.device.model.upper() == "AD410":
+        controls.append(AmcrestDoorbellMotionSensitivity(coordinator, "motion_sensitivity"))
     async_add_entities([*controls, AmcrestDoorbellMicrophoneVolume(coordinator)])
+
+
+class AmcrestDoorbellMotionSensitivity(AmcrestDoorbellSettingEntity, NumberEntity):
+    """Select one of the five app-calibrated motion levels."""
+
+    _attr_native_min_value = 1
+    _attr_native_max_value = 5
+    _attr_native_step = 1
+    _attr_mode = NumberMode.SLIDER
+
+    async def async_set_native_value(self, value: float) -> None:
+        if not float(value).is_integer():
+            raise ValueError("Motion sensitivity must be a whole number")
+        await self.coordinator.async_set_setting(self._key, int(value))
 
 
 class _VolumeNumber(NumberEntity):
@@ -33,19 +49,19 @@ class _VolumeNumber(NumberEntity):
     _attr_native_unit_of_measurement = PERCENTAGE
 
 
-class AmcrestDoorbellVolumeNumber(AmcrestDoorbellVolumeEntity, _VolumeNumber):
+class AmcrestDoorbellVolumeNumber(AmcrestDoorbellSettingEntity, _VolumeNumber):
     """Set the named setting used by the corresponding read-only sensor."""
 
     _attr_icon = "mdi:volume-high"
 
     async def async_set_native_value(self, value: float) -> None:
-        await self.coordinator.async_set_volume(self._key, int(value))
+        await self.coordinator.async_set_setting(self._key, int(value))
 
 
 class AmcrestDoorbellMicrophoneVolume(AmcrestDoorbellEntity, _VolumeNumber):
     """Represent the AD410 microphone input volume."""
 
-    _attr_name = "Microphone volume"
+    _attr_name = "Microphone input volume"
     _attr_translation_key = "microphone_volume"
     _attr_icon = "mdi:microphone"
 

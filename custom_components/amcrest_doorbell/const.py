@@ -13,7 +13,7 @@ EVENT = "event"
 LIGHT = "light"
 NUMBER = "number"
 SWITCH = "switch"
-PLATFORMS = [BINARY_SENSOR, EVENT, LIGHT, NUMBER, "sensor", SWITCH]
+PLATFORMS = [BINARY_SENSOR, "button", EVENT, LIGHT, NUMBER, "select", "sensor", SWITCH]
 
 VOLUME_FIELDS = {"talk_volume": "TalkVolume", "ring_volume": "RingVolume"}
 
@@ -31,4 +31,4 @@ CONF_SERIAL_NUMBER = "serial_number"
 CONF_DEVICE_NAME = "device_name"
 CONF_MODEL = "model"
 
-REDACTED_DIAGNOSTICS_KEYS = {"host", "username", "password"}
+REDACTED_DIAGNOSTICS_KEYS = {"host", "username", "password", "serial_number", "wireless_mac"}

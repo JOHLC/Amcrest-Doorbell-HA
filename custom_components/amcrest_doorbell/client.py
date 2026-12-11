@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
+import re
 import ssl
 import socket
 
@@ -14,6 +15,7 @@ from aiohttp.helpers import parse_mimetype
 
 from .const import MANUFACTURER, REQUEST_TIMEOUT_SECONDS, VOLUME_FIELDS
 from .digest import DigestAuth
+from .settings import HUMAN_LEVELS, MOTION_LEVELS, MOTION_WINDOW, human_rule_prefix, motion_settings, read_bool, sd_usage
 from .event_stream import STREAM_IDLE_SECONDS, read_messages
 
 SSL_CONTEXT = ssl.create_default_context()
@@ -46,6 +48,8 @@ class AmcrestDoorbellDevice:
     serial_number: str
     hw_version: str | None = None
     sw_version: str | None = None
+
+    wireless_mac: str | None = None
 
     def as_dict(self) -> dict:
         """Return the device info as a dictionary."""
@@ -82,16 +86,101 @@ class AmcrestDoorbellClient:
         if not serial_number:
             raise AmcrestDoorbellConnectionError("Device did not return a serial number")
 
+        model = device_type.get("type") or system_info.get("deviceType") or "Unknown"
+        mac = None
+        if model.upper() == "AD410":
+            interfaces = await self._optional_get("/cgi-bin/netApp.cgi?action=getInterfaces")
+            wireless = [interfaces.get(k.removesuffix(".Type") + ".PhysicalAddress", "")
+                        for k, v in interfaces.items() if k.endswith(".Type") and v == "Wireless"]
+            if len(wireless) == 1 and re.fullmatch(r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", wireless[0]):
+                mac = wireless[0].lower()
+
         return AmcrestDoorbellDevice(
             host=self._host,
             port=self._port,
             name=machine_name.get("name") or device_type.get("type") or self._host,
             manufacturer=MANUFACTURER,
-            model=device_type.get("type") or system_info.get("deviceType") or "Unknown",
+            model=model,
+            wireless_mac=mac,
             serial_number=serial_number,
             hw_version=system_info.get("hardwareVersion"),
             sw_version=software_version.get("version"),
         )
+
+    async def async_reboot(self) -> None:
+        """Send the AD410 restart command once, only on an explicit button press."""
+        result = await self._get("/cgi-bin/magicBox.cgi?action=reboot")
+        if "OK" not in result:
+            raise AmcrestDoorbellError("The doorbell did not acknowledge the restart")
+
+    async def _optional_get(self, path: str) -> dict[str, str]:
+        """Let an unavailable optional endpoint affect only its own readings."""
+        try:
+            return await self._get(path)
+        except ClientResponseError as err:
+            if err.status in (401, 403):
+                raise
+        except (aiohttp.ClientError, TimeoutError):
+            pass
+        return {}
+
+    async def _optional_config(self, group: str) -> dict[str, str]:
+        return await self._optional_get(f"/cgi-bin/configManager.cgi?action=getConfig&name={group}")
+
+    async def async_get_detection_settings(self) -> dict:
+        motion = await self._get("/cgi-bin/configManager.cgi?action=getConfig&name=MotionDetect")
+        result = motion_settings(motion)
+        rules = await self._optional_config("VideoAnalyseRule")
+        if prefix := human_rule_prefix(rules):
+            result["human_detection"] = read_bool(rules[prefix + ".Enable"])
+            sensitivity = rules.get(prefix + ".Config.Sensitivity")
+            if sensitivity is not None:
+                result["human_sensitivity"] = next((k for k, v in HUMAN_LEVELS.items() if v == sensitivity), None)
+        record = await self._optional_config("Record")
+        if (enabled := read_bool(record.get("table.Record[0].SaveAudio"))) is not None:
+            result["record_audio"] = enabled
+        return result
+
+    async def async_set_setting(self, key: str, value: bool | int | str) -> None:
+        """Write only the specific option, preserving schedules and detection regions."""
+        if key == "record_audio" and isinstance(value, bool):
+            fields = {"Record[0].SaveAudio": str(value).lower()}
+        elif key == "motion_sensitivity" and type(value) is int and value in MOTION_LEVELS:
+            sensitivity, threshold = MOTION_LEVELS[value]
+            fields = {MOTION_WINDOW + ".Sensitive": sensitivity, MOTION_WINDOW + ".Threshold": threshold}
+        elif (key == "human_detection" and isinstance(value, bool)) or (key == "human_sensitivity" and value in HUMAN_LEVELS):
+            rules = await self._optional_config("VideoAnalyseRule")
+            if not (rule := human_rule_prefix(rules)):
+                raise AmcrestDoorbellError("Could not identify a unique human detection rule")
+            prefix = rule.removeprefix("table.")
+            if key == "human_detection":
+                fields = {prefix + ".Enable": str(value).lower()}
+            else:
+                fields = {prefix + ".Config.Sensitivity": HUMAN_LEVELS[value]}
+        else:
+            raise ValueError("Unsupported doorbell setting or value")
+        query = "&".join(f"{field}={setting}" for field, setting in fields.items())
+        response = await self._get(f"/cgi-bin/configManager.cgi?action=setConfig&{query}")
+        if "OK" not in response:
+            raise AmcrestDoorbellError(f"The doorbell rejected {key}")
+
+    async def async_get_device_diagnostics(self) -> dict:
+        result = sd_usage(await self._optional_get("/cgi-bin/storageDevice.cgi?action=getDeviceAllInfo"))
+        encode = await self._optional_config("Encode")
+        video = "table.Encode[0].MainFormat[0].Video."
+        width, height, fps = (encode.get(video + field, "") for field in ("Width", "Height", "FPS"))
+        if width.isdigit() and height.isdigit():
+            result["video_resolution"] = f"{width}×{height}"
+        if fps.isdigit():
+            result["frame_rate"] = int(fps)
+        profiles = await self._optional_config("VideoInBacklight")
+        modes = {v for k, v in profiles.items() if re.fullmatch(r"table\.VideoInBacklight\[0\]\[\d+\]\.Mode", k)}
+        if len(modes) == 1:
+            result["backlight_mode"] = modes.pop()
+        locales = await self._optional_config("Locales")
+        if (dst := read_bool(locales.get("table.Locales.DSTEnable"))) is not None:
+            result["dst_enabled"] = dst
+        return result
 
     async def async_get_motion_detection_enabled(self) -> bool:
         """Return whether motion detection is enabled."""
@@ -138,7 +227,7 @@ class AmcrestDoorbellClient:
         """Return the Lighting_V2 configuration."""
         return await self._get("/cgi-bin/configManager.cgi?action=getConfig&name=Lighting_V2")
 
-    async def async_get_doorbell_volumes(self) -> dict[str, int]:
+    async def async_get_doorbell_volumes(self) -> dict[str, int | str]:
         """Return only the named percentage settings actually reported by the doorbell."""
         try:
             data = await self._get("/cgi-bin/configManager.cgi?action=getConfig&name=VideoTalkPhoneGeneral")
@@ -154,6 +243,8 @@ class AmcrestDoorbellClient:
                 continue
             if 0 <= level <= 100:
                 levels[key] = level
+        if tone := data.get("table.VideoTalkPhoneGeneral.RingFile"):
+            levels["doorbell_tone"] = tone.rsplit("/", 1)[-1].removesuffix(".mp3")
         return levels
 
     async def async_get_audio_input_volume(self) -> int:
