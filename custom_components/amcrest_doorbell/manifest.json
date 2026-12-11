@@ -8,5 +8,5 @@
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/JOHLC/Amcrest-Doorbell-HA/issues",
   "requirements": [],
-  "version": "2026.4.17"
+  "version": "2026.12.11"
 }
