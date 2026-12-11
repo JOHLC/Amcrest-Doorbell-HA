@@ -1,0 +1,44 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "doorbell_pressed": {
+        "name": "Doorbell pressed"
+      },
+      "motion_event": {
+        "name": "Motion event"
+      }
+    },
+    "event": {
+      "doorbell": {
+        "name": "Doorbell"
+      }
+    },
+    "light": {
+      "infrared_light": {
+        "name": "Infrared light"
+      },
+      "ring_light": {
+        "name": "Ring light"
+      },
+      "white_light": {
+        "name": "White light"
+      }
+    },
+    "number": {
+      "microphone_volume": {
+        "name": "Microphone volume"
+      },
+      "speaker_volume_1": {
+        "name": "Speaker volume 1"
+      },
+      "speaker_volume_2": {
+        "name": "Speaker volume 2"
+      }
+    },
+    "switch": {
+      "motion_detection": {
+        "name": "Motion detection"
+      }
+    }
+  }
+}
