@@ -6,7 +6,6 @@ import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import logging
-import time
 from typing import Any
 
 from aiohttp import ClientSession, TCPConnector
@@ -28,7 +27,6 @@ from .client import (
 from .const import (
     DOORBELL_EVENT_RESET_SECONDS,
     DOMAIN,
-    EVENT_CODE_DOORBELL,
     EVENT_CODE_MOTION,
     MOTION_EVENT_RESET_SECONDS,
     NAME,
@@ -59,6 +57,7 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
             _LOGGER,
             name=f"{DOMAIN}_{device.serial_number}",
             update_interval=UPDATE_INTERVAL,
+            always_update=False,
         )
         self.client = client
         self.device = device
@@ -68,6 +67,10 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
         self.last_heartbeat: str | None = None
         self.last_confirmed_ring: str | None = None
         self._next_heartbeat_update = 0.0
+        self.motion_detected = False
+        self.doorbell_pressed = False
+        self.last_event: dict[str, Any] | None = None
+        self._last_call_id: str | None = None
         self._doorbell_reset_handle: asyncio.TimerHandle | None = None
         self._motion_reset_handle: asyncio.TimerHandle | None = None
 
@@ -87,10 +90,6 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
                 "speaker_volume_1": audio_output_volumes[0],
                 "speaker_volume_2": audio_output_volumes[1],
                 "microphone_volume": audio_input_volume,
-                "motion_detected": self.data.get("motion_detected", False) if self.data else False,
-                "doorbell_pressed": self.data.get("doorbell_pressed", False) if self.data else False,
-                "doorbell_event_id": self.data.get("doorbell_event_id", 0) if self.data else 0,
-                "last_event": self.data.get("last_event") if self.data else None,
             }
         except AmcrestDoorbellAuthError as err:
             raise ConfigEntryAuthFailed from err
@@ -130,28 +129,32 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
             finally:
                 if self.stream_connected:
                     self.stream_connected = False
+                    self.motion_detected = False
+                    async_dispatcher_send(self.hass, self.signal("connection"))
                     async_dispatcher_send(self.hass, self.stream_health_signal)
             await asyncio.sleep(5)
 
     def _handle_stream_message(self, message: str) -> None:
         """Publish liveness separately from the settings coordinator."""
-        publish = not self.stream_connected
-        if message == "Heartbeat":
+        event = None
+        if message != "Heartbeat":
+            event = parse_event_message(message)
+            if event is None:
+                return
+        was_connected = self.stream_connected
+        self.stream_connected = True
+        publish = False
+        if event is None:
             self.last_heartbeat = datetime.now(UTC).isoformat()
             now = self.hass.loop.time()
             if now >= self._next_heartbeat_update:
                 self._next_heartbeat_update = now + 60
                 publish = True
         else:
-            event = parse_event_message(message)
-            if event is None:
-                return
-            if is_ring_invite(event):
-                self.last_confirmed_ring = datetime.now(UTC).isoformat()
-                publish = True
-            self._handle_event(event)
-        self.stream_connected = True
-        if publish:
+            publish = self._handle_event(event)
+        if not was_connected:
+            async_dispatcher_send(self.hass, self.signal("connection"))
+        if publish or not was_connected:
             async_dispatcher_send(self.hass, self.stream_health_signal)
 
     @property
@@ -159,52 +162,56 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
         """Return the latest timestamps observed by this listener."""
         return {"last_heartbeat": self.last_heartbeat, "last_confirmed_ring": self.last_confirmed_ring}
 
-    def _handle_event(self, event: dict[str, object]) -> None:
-        """Update coordinator data based on an incoming event."""
-        code = str(event.get("Code", ""))
-        action = str(event.get("action", ""))
-        updated = dict(self.data or {})
-        updated["last_event"] = {"code": code, "action": action, "timestamp": int(time.time())}
+    def signal(self, topic: str) -> str:
+        """Address only listeners for this device and topic."""
+        return f"{DOMAIN}_{self.device.serial_number}_{topic}"
 
-        if code == EVENT_CODE_MOTION:
-            if action == "Start":
-                updated["motion_detected"] = True
-            elif action == "Stop":
-                updated["motion_detected"] = False
-            elif action == "Pulse":
-                updated["motion_detected"] = True
-                self._schedule_event_reset("motion")
+    def _handle_event(self, event: dict[str, object]) -> bool:
+        """Route meaningful events and return whether a new ring was confirmed."""
+        now = datetime.now(UTC)
+        self.last_event = {"code": event["Code"], "action": event["action"], "timestamp": int(now.timestamp())}
+        if event["Code"] == EVENT_CODE_MOTION:
+            action = event["action"]
+            if action in ("Start", "Stop", "Pulse"):
+                if self._motion_reset_handle is not None:
+                    self._motion_reset_handle.cancel()
+                    self._motion_reset_handle = None
+                self._set_motion(action != "Stop")
+                if action == "Pulse":
+                    self._motion_reset_handle = self.hass.loop.call_later(
+                        MOTION_EVENT_RESET_SECONDS, self._set_motion, False
+                    )
+            return False
+        if not is_ring_invite(event):
+            return False
 
-        if code == EVENT_CODE_DOORBELL or code in {"DoorbellPressed", "PhoneCallDetect", "BackKeyLight"}:
-            updated["doorbell_pressed"] = True
-            updated["doorbell_event_id"] = int(updated.get("doorbell_event_id", 0)) + 1
-            self._schedule_event_reset("doorbell")
+        data = event.get("data")
+        raw_id = data.get("CallID") if isinstance(data, dict) else None
+        call_id = str(raw_id) if isinstance(raw_id, (str, int)) else None
+        if self.doorbell_pressed and (not call_id or not self._last_call_id or call_id == self._last_call_id):
+            if call_id:
+                self._last_call_id = call_id
+            return False
+        self._last_call_id = call_id
+        self.last_confirmed_ring = now.isoformat()
+        if self._doorbell_reset_handle is not None:
+            self._doorbell_reset_handle.cancel()
+        self._doorbell_reset_handle = self.hass.loop.call_later(DOORBELL_EVENT_RESET_SECONDS, self._reset_pressed)
+        if not self.doorbell_pressed:
+            self.doorbell_pressed = True
+            async_dispatcher_send(self.hass, self.signal("doorbell_pressed"))
+        async_dispatcher_send(self.hass, self.signal("ring"), self.last_event)
+        return True
 
-        self.async_set_updated_data(updated)
+    def _set_motion(self, detected: bool) -> None:
+        if self.motion_detected != detected:
+            self.motion_detected = detected
+            async_dispatcher_send(self.hass, self.signal("motion_detected"))
 
-    def _schedule_event_reset(self, event_type: str) -> None:
-        """Schedule a short-lived pulse reset for an event sensor."""
-        if event_type == "doorbell":
-            if self._doorbell_reset_handle is not None:
-                self._doorbell_reset_handle.cancel()
-            self._doorbell_reset_handle = self.hass.loop.call_later(
-                DOORBELL_EVENT_RESET_SECONDS,
-                lambda: self.hass.add_job(self._async_reset_event("doorbell_pressed")),
-            )
-            return
-
-        if self._motion_reset_handle is not None:
-            self._motion_reset_handle.cancel()
-        self._motion_reset_handle = self.hass.loop.call_later(
-            MOTION_EVENT_RESET_SECONDS,
-            lambda: self.hass.add_job(self._async_reset_event("motion_detected")),
-        )
-
-    async def _async_reset_event(self, event_key: str) -> None:
-        """Reset a pulsed event sensor state."""
-        updated = dict(self.data or {})
-        updated[event_key] = False
-        self.async_set_updated_data(updated)
+    def _reset_pressed(self) -> None:
+        self._doorbell_reset_handle = None
+        self.doorbell_pressed = False
+        async_dispatcher_send(self.hass, self.signal("doorbell_pressed"))
 
     @staticmethod
     def _lighting_brightness(data: dict[str, str], light_index: int) -> int | None:
@@ -279,8 +286,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
 
     _LOGGER.info("Set up %s for %s", NAME, device.name)
-    await coordinator.async_start()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await coordinator.async_start()
     return True
 
 

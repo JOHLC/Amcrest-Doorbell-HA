@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from homeassistant.helpers.entity import EntityCategory
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity import Entity, EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import ATTR_EVENT_ACTION, ATTR_EVENT_CODE, DOMAIN
+from .const import DOMAIN
 
 
 class AmcrestDoorbellEntity(CoordinatorEntity):
@@ -31,17 +32,16 @@ class AmcrestDoorbellEntity(CoordinatorEntity):
             "configuration_url": f"http://{self._device.host}:{self._device.port}",
         }
 
-    @property
-    def extra_state_attributes(self) -> dict:
-        """Return common diagnostic attributes for entities."""
-        attributes: dict[str, object] = {}
-        last_event = self.coordinator.data.get("last_event")
-        if isinstance(last_event, dict):
-            if last_event.get("code") is not None:
-                attributes[ATTR_EVENT_CODE] = last_event["code"]
-            if last_event.get("action") is not None:
-                attributes[ATTR_EVENT_ACTION] = last_event["action"]
-        return attributes
+
+class AmcrestDoorbellStreamEntity(Entity):
+    """A local push entity independent of settings polling."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+
+    def __init__(self, coordinator) -> None:
+        self.coordinator = coordinator
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, coordinator.device.serial_number)})
 
 
 class AmcrestDoorbellDiagnosticEntity(AmcrestDoorbellEntity):

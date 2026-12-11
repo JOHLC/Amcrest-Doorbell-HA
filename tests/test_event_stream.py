@@ -13,6 +13,12 @@ from custom_components.amcrest_doorbell import event_stream
 
 
 class EventStreamTests(unittest.IsolatedAsyncioTestCase):
+    def coordinator(self):
+        with patch("custom_components.amcrest_doorbell.DataUpdateCoordinator.__init__", return_value=None):
+            coordinator = AmcrestDoorbellDataUpdateCoordinator(Mock(), Mock(), Mock(serial_number="unit"))
+        coordinator.hass = Mock()
+        return coordinator
+
     async def test_ad410_heartbeat_framing(self):
         # The AD410 sends two CRLFs after each length-delimited heartbeat.
         part = b"--test\r\nContent-Type: text/plain\r\nContent-Length: 9\r\n\r\nHeartbeat\r\n\r\n"
@@ -54,32 +60,67 @@ class EventStreamTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_health_and_ring_updates(self):
         # Exercise the listener independently of HA scheduling and entity registration.
-        coordinator = Mock()
-        coordinator.stream_connected = False
-        coordinator.last_confirmed_ring = None
-        coordinator._next_heartbeat_update = 0
+        coordinator = self.coordinator()
         coordinator.hass.loop.time.side_effect = [10, 15, 70]
-        handle = AmcrestDoorbellDataUpdateCoordinator._handle_stream_message
+        handle = coordinator._handle_stream_message
         with patch("custom_components.amcrest_doorbell.async_dispatcher_send") as notify:
-            handle(coordinator, "noise")
+            handle("noise")
             self.assertFalse(coordinator.stream_connected)
             for _ in range(3):
-                handle(coordinator, "Heartbeat")
+                handle("Heartbeat")
             self.assertTrue(coordinator.stream_connected)
             self.assertTrue(coordinator.last_heartbeat)
-            self.assertEqual(notify.call_count, 2)
-            coordinator._handle_event.assert_not_called()
+            self.assertEqual(notify.call_count, 3)  # One connection change, two health updates.
             for message in (
                 "Code=_CallRemoveMask;action=Stop",
                 "Code=PhoneCallDetect;action=Stop",
                 'Code=_DoTalkAction_;action=Pulse;data={"Action":"Hangup","CallID":"Invite"}',
                 "Code=CrossRegionDetection;action=Start",
             ):
-                handle(coordinator, message)
+                handle(message)
                 self.assertIsNone(coordinator.last_confirmed_ring)
-            handle(coordinator, 'Code=_DoTalkAction_;action=Pulse;data={"Action":"Invite"}')
-            self.assertTrue(coordinator.last_confirmed_ring)
             self.assertEqual(notify.call_count, 3)
+            handle('Code=_DoTalkAction_;action=Pulse;data={"Action":"Invite"}')
+            self.assertTrue(coordinator.last_confirmed_ring)
+            self.assertEqual(notify.call_count, 6)  # Pressed, ring, and last confirmed ring.
+
+    async def test_background_messages_never_publish_or_refresh_settings(self):
+        coordinator = self.coordinator()
+        coordinator.stream_connected = True
+        coordinator.async_set_updated_data = Mock()
+        with patch("custom_components.amcrest_doorbell.async_dispatcher_send") as notify:
+            for _ in range(1000):
+                for code in ("NewFile", "VideoMotionInfo", "IntelliFrame", "CrossRegionDetection",
+                             "RtspSessionState", "_CallRemoveMask", "PhoneCallDetect", "BackKeyLight"):
+                    coordinator._handle_stream_message(f"Code={code};action=Start")
+            notify.assert_not_called()
+            coordinator.async_set_updated_data.assert_not_called()
+            self.assertEqual(coordinator.last_event["code"], "BackKeyLight")
+
+    async def test_motion_publishes_only_changes_and_cancels_stale_reset(self):
+        coordinator = self.coordinator()
+        with patch("custom_components.amcrest_doorbell.async_dispatcher_send") as notify:
+            for action in ("Pulse", "Start", "Start", "Stop", "Stop"):
+                coordinator._handle_event({"Code": "VideoMotion", "action": action})
+            coordinator.hass.loop.call_later.return_value.cancel.assert_called_once()
+            self.assertFalse(coordinator.motion_detected)
+            self.assertEqual([call.args[1] for call in notify.call_args_list],
+                             [coordinator.signal("motion_detected")] * 2)
+
+    async def test_repeated_invites_and_distinct_presses_within_pulse(self):
+        coordinator = self.coordinator()
+        with patch("custom_components.amcrest_doorbell.async_dispatcher_send") as notify:
+            for call_id, accepted in (("first", True), ("first", False), ("second", True)):
+                event = {"Code": "_DoTalkAction_", "action": "Pulse",
+                         "data": {"Action": "Invite", "CallID": call_id}}
+                self.assertEqual(coordinator._handle_event(event), accepted)
+            self.assertFalse(coordinator._handle_event({"Code": "_DoTalkAction_", "action": "Invite"}))
+            self.assertTrue(coordinator.doorbell_pressed)
+            coordinator._reset_pressed()
+            self.assertFalse(coordinator.doorbell_pressed)
+            self.assertEqual([call.args[1] for call in notify.call_args_list],
+                             [coordinator.signal(k) for k in ("doorbell_pressed", "ring", "ring", "doorbell_pressed")])
+            self.assertTrue(coordinator._handle_event({"Code": "_DoTalkAction_", "action": "Invite"}))
 
     async def test_clean_eof_disconnects_before_retry(self):
         coordinator = Mock()
@@ -96,5 +137,5 @@ class EventStreamTests(unittest.IsolatedAsyncioTestCase):
         ):
             await AmcrestDoorbellDataUpdateCoordinator._async_event_listener(coordinator)
         self.assertFalse(coordinator.stream_connected)
-        notify.assert_called_once()
+        self.assertEqual(notify.call_count, 2)
         retry.assert_awaited_once_with(5)
