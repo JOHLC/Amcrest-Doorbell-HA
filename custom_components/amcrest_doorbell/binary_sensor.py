@@ -89,6 +89,7 @@ class _StreamBinarySensor(AmcrestDoorbellStreamEntity, BinarySensorEntity):
 class AmcrestDoorbellButtonBinarySensor(_StreamBinarySensor):
     """Represent the AD410 doorbell press event."""
 
+    _attr_entity_registry_enabled_default = False
     _attr_name = "Doorbell pressed"
     _attr_translation_key = "doorbell_pressed"
     _attr_device_class = BinarySensorDeviceClass.OCCUPANCY

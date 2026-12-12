@@ -6,6 +6,7 @@ from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, VOLUME_FIELDS
@@ -61,6 +62,7 @@ class AmcrestDoorbellVolumeNumber(AmcrestDoorbellSettingEntity, _VolumeNumber):
 class AmcrestDoorbellMicrophoneVolume(AmcrestDoorbellEntity, _VolumeNumber):
     """Represent the AD410 microphone input volume."""
 
+    _attr_entity_category = EntityCategory.CONFIG
     _attr_name = "Microphone input volume"
     _attr_translation_key = "microphone_volume"
     _attr_icon = "mdi:microphone"
