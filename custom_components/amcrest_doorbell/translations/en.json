@@ -22,10 +22,10 @@
         "name": "Infrared light"
       },
       "ring_light": {
-        "name": "Indicator light"
+        "name": "Doorbell button light"
       },
       "white_light": {
-        "name": "White light"
+        "name": "Floodlight"
       }
     },
     "number": {
@@ -56,7 +56,7 @@
         "name": "Wi-Fi signal strength"
       },
       "schedule_periods": {
-        "name": "Night light schedule periods"
+        "name": "Floodlight schedule periods"
       },
       "sd_card_used": {
         "name": "SD card used"
@@ -66,6 +66,8 @@
       }
     },
     "switch": {
+      "timestamp_overlay": {"name": "Timestamp overlay"},
+      "camera_name_overlay": {"name": "Camera name overlay"},
       "logo_overlay": {
         "name": "Logo overlay"
       },
@@ -88,7 +90,7 @@
         "name": "Motion lighting"
       },
       "night_light_schedule": {
-        "name": "Night light schedule"
+        "name": "Floodlight schedule"
       }
     },
     "button": {

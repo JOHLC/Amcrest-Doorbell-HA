@@ -102,7 +102,7 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
                 **detection,
                 **self._diagnostics,
                 "ring_light_enabled": await self.client.async_get_ring_light_enabled(),
-                "logo_overlay_enabled": await self.client.async_get_logo_overlay_enabled(),
+                **await self.client.async_get_video_overlays(),
                 "infrared_light_enabled": self._lighting_is_on(lighting_v2, 0),
                 "infrared_light_brightness": self._lighting_brightness(lighting_v2, 0),
                 "white_light_enabled": self._lighting_is_on(lighting_v2, 1),
