@@ -18,14 +18,11 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up Amcrest Doorbell light entities."""
-    runtime_data = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities(
-        [
-            AmcrestDoorbellRingLight(runtime_data.coordinator),
-            AmcrestDoorbellInfraredLight(runtime_data.coordinator),
-            AmcrestDoorbellWhiteLight(runtime_data.coordinator),
-        ]
-    )
+    coordinator = hass.data[DOMAIN][entry.entry_id].coordinator
+    lights = [AmcrestDoorbellRingLight(coordinator), AmcrestDoorbellWhiteLight(coordinator)]
+    if coordinator.device.model.upper() != "AD410":
+        lights.append(AmcrestDoorbellInfraredLight(coordinator))
+    async_add_entities(lights)
 
 
 class AmcrestDoorbellRingLight(AmcrestDoorbellEntity, LightEntity):
@@ -109,25 +106,6 @@ class AmcrestDoorbellInfraredLight(_AmcrestDoorbellLightingV2Base):
     def __init__(self, coordinator) -> None:
         super().__init__(coordinator)
         self._attr_unique_id = f"{self._device.serial_number}_infrared_light"
-        if self._device.model.upper() == "AD410":
-            self._attr_supported_color_modes = {ColorMode.ONOFF}
-            self._attr_color_mode = ColorMode.ONOFF
-
-    @property
-    def brightness(self) -> int | None:
-        return None if self._device.model.upper() == "AD410" else super().brightness
-
-    async def async_turn_on(self, **kwargs) -> None:
-        if self._device.model.upper() != "AD410":
-            await super().async_turn_on(**kwargs)
-            return
-        await self.coordinator.async_set_setting("night_vision_mode", "on")
-
-    async def async_turn_off(self, **kwargs) -> None:
-        if self._device.model.upper() != "AD410":
-            await super().async_turn_off(**kwargs)
-            return
-        await self.coordinator.async_set_setting("night_vision_mode", "off")
 
 
 class AmcrestDoorbellWhiteLight(_AmcrestDoorbellLightingV2Base):

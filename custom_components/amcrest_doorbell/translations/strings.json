@@ -2,6 +2,7 @@
   "title": "Amcrest Doorbell",
   "entity": {
     "binary_sensor": {
+      "infrared_active": {"name": "Infrared active"},
       "doorbell_pressed": {
         "name": "Doorbell pressed"
       },

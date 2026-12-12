@@ -37,7 +37,7 @@ Each test changed only its matching app value. The generic audio outputs and the
 
 **Motion lighting** controls the flash flags on motion and on the human-only detection rule. If the two flags disagree, its state is unknown until they agree again. **Floodlight schedule** enables or disables the saved floodlight time windows. The Night light schedule periods sensor reports the saved times even while disabled. Its attributes list the windows for each day. Edit the times in the Amcrest app.
 
-The **Infrared light** On and Off actions use the matching night-vision presets on AD410, so the IR lights and camera color mode follow the same selection. The AD410 IR light offers on/off control. HA verifies its light and image profiles immediately after a change. Use **Night vision mode** to return to Auto. An explicit Off mode takes precedence when the firmware continues to report the lamp state as On.
+Use **Night vision mode** to select On, Off, or Auto. The **Infrared active** diagnostic shows the lamp status reported by the camera in Auto and follows the forced setting in On or Off. It uses the existing settings poll. When upgrading from a version with an AD410 Infrared light entity, migrate any light actions to the night vision selector and use the diagnostic for state conditions.
 
 **Video resolution preset** applies the same encoder profiles as the app. The 1080p preset uses 1440×1080 at 1024 kbps and 2K uses 2560×1920 at 2048 kbps. The selector checks the camera’s advertised resolutions before writing. It leaves frame rate and the substream alone. Settings are read back after a change. **Restart doorbell** sends a manual reboot command.
 
