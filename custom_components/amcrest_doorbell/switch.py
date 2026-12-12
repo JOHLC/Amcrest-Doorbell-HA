@@ -36,7 +36,7 @@ class AmcrestDoorbellSettingSwitch(AmcrestDoorbellSettingEntity, SwitchEntity):
 
     def __init__(self, coordinator, key: str) -> None:
         super().__init__(coordinator, key)
-        if key == "dst_enabled":
+        if key in {"dst_enabled", "timestamp_overlay", "camera_name_overlay"}:
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
 
     @property
