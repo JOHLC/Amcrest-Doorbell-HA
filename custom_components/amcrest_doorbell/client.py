@@ -169,6 +169,13 @@ class AmcrestDoorbellClient:
             fields = {"Record[0].SaveAudio": str(value).lower()}
         elif key == "dst_enabled" and isinstance(value, bool):
             fields = {"Locales.DSTEnable": str(value).lower()}
+        elif key == "white_light_mode" and value in ("off", "steady", "strobe"):
+            prefix = "Lighting_V2[0][0][1]"
+            fields = {prefix + ".Mode": "Off" if value == "off" else "ForceOn"}
+            if value != "off":
+                fields[prefix + ".State"] = "Flicker" if value == "strobe" else "On"
+                if brightness is not None:
+                    fields[prefix + ".MiddleLight[0].Light"] = brightness
         elif key == "night_light_schedule" and isinstance(value, bool):
             if white_light_schedule(await self.async_get_lighting_v2()) is None:
                 raise AmcrestDoorbellError("Could not identify the white light schedule")
@@ -218,7 +225,7 @@ class AmcrestDoorbellClient:
         if brightness is not None:
             actual = await self._read_fields(fields)
             if any(actual[field] != str(setting) for field, setting in fields.items()):
-                raise AmcrestDoorbellError("The device did not confirm the requested infrared brightness")
+                raise AmcrestDoorbellError(f"The device did not confirm the requested {key} and brightness")
 
     async def _read_fields(self, fields: dict) -> dict[str, str | None]:
         """Read the specific fields back once per distinct config table."""

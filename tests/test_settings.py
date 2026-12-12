@@ -19,6 +19,19 @@ class SettingsTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.client = AmcrestDoorbellClient("localhost", 80, "", "", Mock())
 
+    async def test_white_light_modes_and_retained_strobe_while_off(self):
+        prefix = "Lighting_V2[0][0][1]"
+        for choice, mode, state in (("steady", "ForceOn", "On"), ("strobe", "ForceOn", "Flicker"), ("off", "Off", "Flicker")):
+            self.client._get = AsyncMock(return_value={"OK": "OK"})
+            await self.client.async_set_setting("white_light_mode", choice)
+            query = parse_qs(urlsplit(self.client._get.await_args.args[0]).query)
+            expected = {"action": ["setConfig"], prefix + ".Mode": [mode]}
+            if choice != "off":
+                expected[prefix + ".State"] = [state]
+            self.assertEqual(query, expected)
+            raw = {"table." + prefix + ".Mode": mode, "table." + prefix + ".State": state}
+            self.assertEqual(AmcrestDoorbellDataUpdateCoordinator._white_light_mode(raw), choice)
+
     async def test_motion_round_trip_and_other_pairs(self):
         for level, (sensitivity, threshold) in enumerate([(40, 20), (40, 8), (60, 8), (70, 3), (80, 1)], start=1):
             self.client._get = AsyncMock(return_value={"OK": "OK"})
