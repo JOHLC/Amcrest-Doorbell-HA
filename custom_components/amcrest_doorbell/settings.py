@@ -22,6 +22,28 @@ VIDEO_PROFILES = tuple(f"Encode[0].MainFormat[{i}].Video" for i in range(3))
 IR_PROFILES = ("Lighting_V2[0][0][0]", "Lighting_V2[0][1][0]")
 
 
+WHITE_SCHEDULE = "Lighting_V2[0][0][1].TimeSectionEnable"
+
+
+def white_light_schedule(lights: dict[str, str]) -> bool | None:
+    """Return the enable flag only for the AD410 white light at this position."""
+    if lights.get("table.Lighting_V2[0][0][1].LightType") != "WhiteLight":
+        return None
+    return read_bool(lights.get("table." + WHITE_SCHEDULE))
+
+
+def deterrence_flags(motion: dict[str, str], rules: dict[str, str], rule: str | None) -> dict[str, str]:
+    """Find the two local flash flags for motion and the identified human-only rule."""
+    if rule is None:
+        return {}
+    motion_key = "MotionDetect[0].EventHandler.FlashEnable"
+    human_key = rule.removeprefix("table.") + ".EventHandler.FlashEnable"
+    flags = {motion_key: motion.get("table." + motion_key), human_key: rules.get("table." + human_key)}
+    if any(read_bool(raw) is None for raw in flags.values()):
+        return {}
+    return {key: raw.lower() for key, raw in flags.items()}
+
+
 def night_vision_settings(data: dict[str, str], image: dict[str, str]) -> dict:
     """The AD410 app updates the infrared lights in profiles zero and one."""
     if not all(data.get(f"table.{p}.LightType") == "InfraredLight" and f"table.{p}.Mode" in data for p in IR_PROFILES):

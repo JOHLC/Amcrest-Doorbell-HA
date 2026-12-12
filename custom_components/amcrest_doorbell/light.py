@@ -68,9 +68,9 @@ class _AmcrestDoorbellLightingV2Base(AmcrestDoorbellEntity, LightEntity):
     _on_mode: str
 
     @property
-    def is_on(self) -> bool:
-        """Return whether the light is on."""
-        return self.coordinator.data.get(self._data_key_enabled, False)
+    def is_on(self) -> bool | None:
+        """Return the power state from the latest light readback."""
+        return self.coordinator.data.get(self._data_key_enabled)
 
     @property
     def brightness(self) -> int | None:
@@ -107,6 +107,23 @@ class AmcrestDoorbellInfraredLight(_AmcrestDoorbellLightingV2Base):
     def __init__(self, coordinator) -> None:
         super().__init__(coordinator)
         self._attr_unique_id = f"{self._device.serial_number}_infrared_light"
+
+    async def async_turn_on(self, **kwargs) -> None:
+        if self._device.model.upper() != "AD410":
+            await super().async_turn_on(**kwargs)
+            return
+        level = kwargs.get(ATTR_BRIGHTNESS)
+        if level == 0:
+            await self.async_turn_off()
+            return
+        brightness = max(1, round(level * 100 / 255)) if level is not None else None
+        await self.coordinator.async_set_setting("night_vision_mode", "on", brightness=brightness)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        if self._device.model.upper() != "AD410":
+            await super().async_turn_off(**kwargs)
+            return
+        await self.coordinator.async_set_setting("night_vision_mode", "off")
 
 
 class AmcrestDoorbellWhiteLight(_AmcrestDoorbellLightingV2Base):

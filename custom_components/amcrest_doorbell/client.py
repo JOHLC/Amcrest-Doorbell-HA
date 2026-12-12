@@ -18,7 +18,8 @@ from .const import MANUFACTURER, REQUEST_TIMEOUT_SECONDS, VOLUME_FIELDS
 from .digest import DigestAuth
 from .settings import (
     HUMAN_LEVELS, IR_PROFILES, MOTION_LEVELS, MOTION_WINDOW, NIGHT_MODES, TONE_FILES, VIDEO_PRESETS, VIDEO_PROFILES,
-    human_rule_prefix, motion_settings, night_vision_settings, read_bool, sd_usage, video_settings,
+    WHITE_SCHEDULE, deterrence_flags, human_rule_prefix, motion_settings, night_vision_settings,
+    read_bool, sd_usage, video_settings, white_light_schedule,
 )
 from .event_stream import STREAM_IDLE_SECONDS, read_messages
 
@@ -135,7 +136,12 @@ class AmcrestDoorbellClient:
         motion = await self._get("/cgi-bin/configManager.cgi?action=getConfig&name=MotionDetect")
         result = motion_settings(motion)
         rules = await self._optional_config("VideoAnalyseRule")
-        if prefix := human_rule_prefix(rules):
+        prefix = human_rule_prefix(rules)
+        flags = deterrence_flags(motion, rules, prefix)
+        if flags:
+            values = set(flags.values())
+            result["deterrence_on_motion"] = read_bool(values.pop()) if len(values) == 1 else None
+        if prefix:
             result["human_detection"] = read_bool(rules[prefix + ".Enable"])
             sensitivity = rules.get(prefix + ".Config.Sensitivity")
             if sensitivity is not None:
@@ -148,17 +154,28 @@ class AmcrestDoorbellClient:
     async def async_get_image_settings(self, lights: dict[str, str]) -> dict:
         image = await self._optional_config("VideoInOptions")
         result = night_vision_settings(lights, image)
+        if (scheduled := white_light_schedule(lights)) is not None:
+            result["night_light_schedule"] = scheduled
         wdr = image.get("table.VideoInOptions[0].WideDynamicRange")
         if wdr in ("0", "1"):
             result["wdr_enabled"] = wdr == "1"
         return result
 
-    async def async_set_setting(self, key: str, value: bool | int | str) -> None:
+    async def async_set_setting(
+        self, key: str, value: bool | int | str, *, brightness: int | None = None
+    ) -> None:
         """Write only the specific option, preserving schedules and detection regions."""
         if key == "record_audio" and isinstance(value, bool):
             fields = {"Record[0].SaveAudio": str(value).lower()}
         elif key == "dst_enabled" and isinstance(value, bool):
             fields = {"Locales.DSTEnable": str(value).lower()}
+        elif key == "night_light_schedule" and isinstance(value, bool):
+            if white_light_schedule(await self.async_get_lighting_v2()) is None:
+                raise AmcrestDoorbellError("Could not identify the white light schedule")
+            fields = {WHITE_SCHEDULE: str(value).lower()}
+        elif key == "deterrence_on_motion" and isinstance(value, bool):
+            await self._set_deterrence(value)
+            return
         elif key == "doorbell_tone" and value in TONE_FILES:
             fields = {"VideoTalkPhoneGeneral.RingFile": TONE_FILES[value]}
         elif key == "night_vision_mode" and value in NIGHT_MODES:
@@ -168,6 +185,10 @@ class AmcrestDoorbellClient:
             ir, color = NIGHT_MODES[value]
             fields = {p + ".Mode": ir for p in IR_PROFILES}
             fields["VideoInOptions[0].DayNightColor"] = color
+            if brightness is not None:
+                if value != "on" or not 0 <= brightness <= 100:
+                    raise ValueError("Infrared brightness requires On mode and a level from 0 to 100")
+                fields.update({p + ".MiddleLight[0].Light": brightness for p in IR_PROFILES})
         elif key == "wdr_enabled" and isinstance(value, bool):
             fields = {"VideoInOptions[0].WideDynamicRange": int(value)}
         elif key == "video_preset" and value in VIDEO_PRESETS:
@@ -193,11 +214,61 @@ class AmcrestDoorbellClient:
                 fields = {prefix + ".Config.Sensitivity": HUMAN_LEVELS[value]}
         else:
             raise ValueError("Unsupported doorbell setting or value")
+        await self._write_fields(key, fields)
+        if brightness is not None:
+            actual = await self._read_fields(fields)
+            if any(actual[field] != str(setting) for field, setting in fields.items()):
+                raise AmcrestDoorbellError("The device did not confirm the requested infrared brightness")
+
+    async def _read_fields(self, fields: dict) -> dict[str, str | None]:
+        """Read the specific fields back once per distinct config table."""
+        raw = {}
+        tables = dict.fromkeys(field.split("[", 1)[0].split(".", 1)[0] for field in fields)
+        for table in tables:
+            raw.update(await self._get(f"/cgi-bin/configManager.cgi?action=getConfig&name={table}"))
+        return {field: raw.get("table." + field) for field in fields}
+
+    async def _write_fields(self, key: str, fields: dict) -> None:
         # The AD410 treats a plus sign as a literal character in tone filenames.
         query = urlencode(fields, safe="[].", quote_via=quote)
-        response = await self._get(f"/cgi-bin/configManager.cgi?action=setConfig&{query}")
+        try:
+            response = await self._get(f"/cgi-bin/configManager.cgi?action=setConfig&{query}")
+        except (TimeoutError, aiohttp.ClientConnectionError) as err:
+            # The camera can apply a write before losing its response.
+            try:
+                actual = await self._read_fields(fields)
+            except (TimeoutError, aiohttp.ClientError) as read_err:
+                raise AmcrestDoorbellError(f"Lost the response to {key} and could not read it back") from read_err
+            if all(actual[field] == str(value) for field, value in fields.items()):
+                return
+            raise AmcrestDoorbellError(f"Lost the response to {key} and the device did not confirm it") from err
         if "OK" not in response:
             raise AmcrestDoorbellError(f"The doorbell rejected {key}")
+
+    async def _get_deterrence_flags(self) -> dict[str, str]:
+        motion = await self._optional_config("MotionDetect")
+        rules = await self._optional_config("VideoAnalyseRule")
+        return deterrence_flags(motion, rules, human_rule_prefix(rules))
+
+    async def _set_deterrence(self, enabled: bool) -> None:
+        original = await self._get_deterrence_flags()
+        if not original:
+            raise AmcrestDoorbellError("Could not identify both motion and human deterrence settings")
+        target = dict.fromkeys(original, str(enabled).lower())
+        try:
+            await self._write_fields("deterrence on motion", target)
+        except AmcrestDoorbellError as err:
+            failure = err
+        else:
+            failure = None
+        current = await self._get_deterrence_flags()
+        if current == target:
+            return
+        if current.keys() == original.keys() and len(set(current.values())) > 1:
+            restore = {k: v for k, v in original.items() if current[k] == target[k] and current[k] != v}
+            if restore:
+                await self._write_fields("restore previous deterrence flags", restore)
+        raise AmcrestDoorbellError("The device did not confirm both deterrence flags") from failure
 
     async def async_get_device_diagnostics(self) -> dict:
         result = sd_usage(await self._optional_get("/cgi-bin/storageDevice.cgi?action=getDeviceAllInfo"))

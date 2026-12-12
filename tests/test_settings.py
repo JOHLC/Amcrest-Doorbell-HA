@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import AsyncMock, Mock
 from urllib.parse import parse_qs, urlsplit
 
+from custom_components.amcrest_doorbell import AmcrestDoorbellDataUpdateCoordinator
 from custom_components.amcrest_doorbell.client import AmcrestDoorbellClient, AmcrestDoorbellError
 from custom_components.amcrest_doorbell.settings import MOTION_WINDOW, human_rule_prefix, motion_settings, sd_usage
 
@@ -117,6 +118,82 @@ class SettingsTests(unittest.IsolatedAsyncioTestCase):
         self.client._get = AsyncMock(return_value=caps)
         with self.assertRaises(AmcrestDoorbellError):
             await self.client.async_set_setting("video_preset", "2K")
+        self.client._get.assert_awaited_once()
+
+    def test_off_mode_wins_over_stale_lamp_state(self):
+        prefix = "table.Lighting_V2[0][0][0]"
+        power = AmcrestDoorbellDataUpdateCoordinator._lighting_is_on
+        for mode, state, expected in (("Off", "On", False), ("ForceOn", "Off", True),
+                                      ("Auto", "Off", False), ("Auto", "On", True),
+                                      ("Auto", "unknown", None)):
+            self.assertIs(power({prefix + ".Mode": mode, prefix + ".State": state}, 0), expected)
+
+    async def test_timeout_after_infrared_write_reads_back_without_resending(self):
+        def lights(mode):
+            return {f"table.Lighting_V2[0][{i}][0].{field}": value for i in (0, 1)
+                    for field, value in (("LightType", "InfraredLight"), ("Mode", mode), ("State", "On"))}
+        image = "table.VideoInOptions[0].DayNightColor"
+        self.client._get = AsyncMock(side_effect=[lights("Auto"), {image: "1"}, TimeoutError(),
+                                                 lights("Off"), {image: "0"}])
+        await self.client.async_set_setting("night_vision_mode", "off")
+        calls = [call.args[0] for call in self.client._get.await_args_list]
+        self.assertEqual(sum("action=setConfig" in path for path in calls), 1)
+        self.assertIn("Lighting_V2[0][1][0].Mode=Off", calls[2])
+        self.client._get = AsyncMock(side_effect=[lights("Auto"), {image: "1"}, TimeoutError(),
+                                                 lights("Auto"), {image: "1"}])
+        with self.assertRaisesRegex(AmcrestDoorbellError, "did not confirm"):
+            await self.client.async_set_setting("night_vision_mode", "off")
+
+    async def test_infrared_brightness_confirms_both_ir_profiles(self):
+        lights = {f"table.Lighting_V2[0][{i}][0].{k}": raw for i in (0, 1)
+                  for k, raw in (("LightType", "InfraredLight"), ("Mode", "ForceOn"),
+                                 ("MiddleLight[0].Light", "30"))}
+        image = {"table.VideoInOptions[0].DayNightColor": "2"}
+        for accepted in (True, False):
+            actual = dict(lights)
+            if not accepted:
+                actual["table.Lighting_V2[0][1][0].MiddleLight[0].Light"] = "20"
+            self.client._get = AsyncMock(side_effect=[lights, image, {"OK": "OK"}, actual, image])
+            if accepted:
+                await self.client.async_set_setting("night_vision_mode", "on", brightness=30)
+            else:
+                with self.assertRaisesRegex(AmcrestDoorbellError, "brightness"):
+                    await self.client.async_set_setting("night_vision_mode", "on", brightness=30)
+
+    async def test_deterrence_uses_only_motion_and_unique_human_rule(self):
+        motion_key = "MotionDetect[0].EventHandler.FlashEnable"
+        human_key = "VideoAnalyseRule[0][2].EventHandler.FlashEnable"
+        def tables(motion, human):
+            return [{"table." + motion_key: motion},
+                    {**human_rule(1, "Vehicle"), **human_rule(2), "table." + human_key: human}]
+        for enabled in (True, False):
+            wanted = str(enabled).lower()
+            old = str(not enabled).lower()
+            self.client._get = AsyncMock(side_effect=[*tables(old, old), {"OK": "OK"}, *tables(wanted, wanted)])
+            await self.client.async_set_setting("deterrence_on_motion", enabled)
+            cmd = self.client._get.await_args_list[2].args[0]
+            fields = parse_qs(urlsplit(cmd).query)
+            self.assertEqual(fields, {"action": ["setConfig"], motion_key: [wanted], human_key: [wanted]})
+        self.client._get = AsyncMock(side_effect=[*tables("false", "false"), {"OK": "OK"},
+                                                 *tables("true", "false"), {"OK": "OK"}])
+        with self.assertRaisesRegex(AmcrestDoorbellError, "both deterrence flags"):
+            await self.client.async_set_setting("deterrence_on_motion", True)
+        self.assertTrue(self.client._get.await_args.args[0].endswith(motion_key + "=false"))
+        self.client._get = AsyncMock(side_effect=[*tables("true", "false"), {}])
+        self.assertIsNone((await self.client.async_get_detection_settings())["deterrence_on_motion"])
+
+    async def test_schedule_only_changes_white_light_enable(self):
+        p = "Lighting_V2[0][0][1]"
+        lights = {"table." + p + ".LightType": "WhiteLight", "table." + p + ".TimeSectionEnable": "false",
+                  "table." + p + ".TimeSection[0][0]": "1 17:00:00-24:00:00"}
+        self.client._get = AsyncMock(side_effect=[lights, {"OK": "OK"}])
+        await self.client.async_set_setting("night_light_schedule", True)
+        fields = parse_qs(urlsplit(self.client._get.await_args.args[0]).query)
+        self.assertEqual(fields, {"action": ["setConfig"], p + ".TimeSectionEnable": ["true"]})
+        lights["table." + p + ".LightType"] = "InfraredLight"
+        self.client._get = AsyncMock(return_value=lights)
+        with self.assertRaisesRegex(AmcrestDoorbellError, "white light schedule"):
+            await self.client.async_set_setting("night_light_schedule", False)
         self.client._get.assert_awaited_once()
 
     def test_sd_empty_full_missing_and_bad_readings(self):
