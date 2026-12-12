@@ -368,6 +368,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         ("sensor", "night_vision_mode"),
         ("sensor", "backlight_mode"),
     ]
+    if device.model.upper() == "AD410":
+        retired.append(("light", "infrared_light"))
     for platform, legacy_key in retired:
         entity_id = registry.async_get_entity_id(platform, DOMAIN, f"{device.serial_number}_{legacy_key}")
         if entity_id and registry.async_get(entity_id).config_entry_id == entry.entry_id:
@@ -379,6 +381,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload an Amcrest Doorbell config entry."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if not unload_ok:
+        return False
     runtime_data: AmcrestDoorbellRuntimeData | None = hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
     if runtime_data is not None:
         await runtime_data.coordinator.async_stop()

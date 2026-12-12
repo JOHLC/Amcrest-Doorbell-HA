@@ -13,7 +13,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import AmcrestDoorbellDataUpdateCoordinator
 from .const import DOMAIN
-from .entity import AmcrestDoorbellStreamEntity
+from .entity import AmcrestDoorbellDiagnosticEntity, AmcrestDoorbellStreamEntity
 
 
 async def async_setup_entry(
@@ -29,7 +29,24 @@ async def async_setup_entry(
         AmcrestDoorbellMotionBinarySensor(coordinator),
         AmcrestDoorbellStreamBinarySensor(coordinator),
     ]
+    if coordinator.device.model.upper() == "AD410":
+        entities.append(InfraredActiveSensor(coordinator))
     async_add_entities(entities)
+
+
+class InfraredActiveSensor(AmcrestDoorbellDiagnosticEntity, BinarySensorEntity):
+    """Report the AD410 IR lamp status from the current settings poll."""
+
+    _attr_translation_key = "infrared_active"
+    _attr_icon = "mdi:weather-night"
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{self._device.serial_number}_infrared_active"
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.coordinator.data.get("infrared_light_enabled")
 
 
 class AmcrestDoorbellStreamBinarySensor(BinarySensorEntity, RestoreEntity):
