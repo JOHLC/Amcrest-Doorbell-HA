@@ -53,6 +53,8 @@ class AmcrestDoorbellDiagnosticEntity(AmcrestDoorbellEntity):
 class AmcrestDoorbellSettingEntity(AmcrestDoorbellEntity):
     """Expose a setting from the latest device read."""
 
+    _attr_entity_category = EntityCategory.CONFIG
+
     def __init__(self, coordinator, key: str) -> None:
         super().__init__(coordinator)
         self._key = key

@@ -5,6 +5,7 @@ from __future__ import annotations
 from homeassistant.components.light import ATTR_BRIGHTNESS, ATTR_EFFECT, ColorMode, LightEntity, LightEntityFeature
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
@@ -30,6 +31,7 @@ async def async_setup_entry(
 class AmcrestDoorbellRingLight(AmcrestDoorbellEntity, LightEntity):
     """Represent the AD410 ring light."""
 
+    _attr_entity_category = EntityCategory.CONFIG
     _attr_name = "Indicator light"
     _attr_translation_key = "ring_light"
     _attr_color_mode = ColorMode.ONOFF

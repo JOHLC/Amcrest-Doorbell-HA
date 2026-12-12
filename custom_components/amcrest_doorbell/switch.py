@@ -5,6 +5,7 @@ from __future__ import annotations
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
@@ -46,6 +47,7 @@ class AmcrestDoorbellSettingSwitch(AmcrestDoorbellSettingEntity, SwitchEntity):
 class AmcrestDoorbellMotionDetectionSwitch(AmcrestDoorbellEntity, SwitchEntity):
     """Control AD410 motion detection."""
 
+    _attr_entity_category = EntityCategory.CONFIG
     _attr_name = "Motion detection"
     _attr_translation_key = "motion_detection"
     _attr_icon = "mdi:motion-sensor"
@@ -73,6 +75,7 @@ class AmcrestDoorbellMotionDetectionSwitch(AmcrestDoorbellEntity, SwitchEntity):
 class AmcrestDoorbellLogoOverlaySwitch(AmcrestDoorbellEntity, SwitchEntity):
     """Control the AD410 logo overlay."""
 
+    _attr_entity_category = EntityCategory.CONFIG
     _attr_name = "Logo overlay"
     _attr_translation_key = "logo_overlay"
     _attr_icon = "mdi:card-text-outline"

@@ -34,8 +34,7 @@ async def async_setup_entry(
 class AmcrestDoorbellRingEvent(AmcrestDoorbellStreamEntity, EventEntity):
     """Represent doorbell ring presses as a Home Assistant event entity."""
 
-    _attr_name = "Doorbell"
-    _attr_translation_key = "doorbell"
+    _attr_name = None
     _attr_device_class = EventDeviceClass.DOORBELL
     _attr_event_types = [DOORBELL_RING_EVENT_TYPE]
 

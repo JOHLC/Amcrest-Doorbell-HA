@@ -1,6 +1,6 @@
 # Amcrest Doorbell for Home Assistant
 
-Connect an Amcrest AD410 doorbell to Home Assistant over the local network. Use the doorbell ring event to trigger an automation on each press, or use the binary sensors for button presses and motion. The integration also exposes controls for the ring, infrared, and white lights, motion detection, the logo overlay, and speaker and microphone volume.
+Connect an Amcrest AD410 doorbell to Home Assistant over the local network. The doorbell event is the device’s main entity and fires on each confirmed ring. A separate binary sensor reports motion. The legacy button-press binary sensor is available for existing automations and defaults to disabled on new installations.
 
 ## Install
 
