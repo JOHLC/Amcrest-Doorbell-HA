@@ -33,6 +33,11 @@ async def async_setup_entry(
 class AmcrestDoorbellSettingSwitch(AmcrestDoorbellSettingEntity, SwitchEntity):
     """Expose a boolean confirmed by a configuration read after each write."""
 
+    def __init__(self, coordinator, key: str) -> None:
+        super().__init__(coordinator, key)
+        if key == "dst_enabled":
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
+
     @property
     def is_on(self) -> bool | None:
         return self.coordinator.data.get(self._key)

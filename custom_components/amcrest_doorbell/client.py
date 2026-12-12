@@ -171,6 +171,11 @@ class AmcrestDoorbellClient:
             fields = {"Locales.DSTEnable": str(value).lower()}
         elif key == "white_light_mode" and value in ("off", "steady", "strobe"):
             prefix = "Lighting_V2[0][0][1]"
+            if value == "steady":
+                current = await self.async_get_lighting_v2()
+                if current.get("table." + prefix + ".Mode") == "ForceOn" and current.get("table." + prefix + ".State") == "Flicker":
+                    # Changing State in place can stop the LED while still reporting On.
+                    await self._write_fields(key, {prefix + ".Mode": "Off"})
             fields = {prefix + ".Mode": "Off" if value == "off" else "ForceOn"}
             if value != "off":
                 fields[prefix + ".State"] = "Flicker" if value == "strobe" else "On"

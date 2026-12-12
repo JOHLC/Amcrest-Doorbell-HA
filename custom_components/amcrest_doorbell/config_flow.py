@@ -9,7 +9,6 @@ import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
-from homeassistant.core import callback
 
 from .client import (
     SSL_CONTEXT,
@@ -124,19 +123,26 @@ class AmcrestDoorbellFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         self._validated_device = device
         return device
 
-    @staticmethod
-    @callback
-    def async_get_options_flow(config_entry: config_entries.ConfigEntry):
-        """Return the options flow handler."""
-        return AmcrestDoorbellOptionsFlowHandler(config_entry)
-
-
-class AmcrestDoorbellOptionsFlowHandler(config_entries.OptionsFlow):
-    """Empty options flow for future expansion."""
-
-    def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
-        self.config_entry = config_entry
-
-    async def async_step_init(self, user_input: dict | None = None):
-        """No options are currently exposed."""
-        return self.async_create_entry(title="", data={})
+    async def async_step_reconfigure(self, user_input: dict | None = None):
+        """Update the connection to the same doorbell."""
+        entry = self._get_reconfigure_entry()
+        self._errors = {}
+        if user_input is not None:
+            updates = dict(user_input)
+            if not updates.get(CONF_PASSWORD):
+                updates.pop(CONF_PASSWORD, None)
+            device = await self._async_validate_input({**entry.data, **updates})
+            if device is not None:
+                await self.async_set_unique_id(device.serial_number)
+                self._abort_if_unique_id_mismatch()
+                return self.async_update_reload_and_abort(entry, data_updates=updates)
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=vol.Schema({
+                vol.Required(CONF_HOST, default=entry.data[CONF_HOST]): str,
+                vol.Required(CONF_PORT, default=entry.data[CONF_PORT]): int,
+                vol.Required(CONF_USERNAME, default=entry.data[CONF_USERNAME]): str,
+                vol.Optional(CONF_PASSWORD): str,
+            }),
+            errors=self._errors,
+        )
