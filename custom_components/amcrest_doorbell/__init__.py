@@ -37,6 +37,7 @@ from .const import (
     UPDATE_INTERVAL,
     VOLUME_FIELDS,
 )
+from .settings import schedule_periods
 from .event_stream import is_ring_invite, parse_event_message
 
 _LOGGER = logging.getLogger(__name__)
@@ -65,6 +66,7 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
         )
         self.client = client
         self._settings_write_lock = asyncio.Lock()
+        self._ir_revision = 0
         self._next_diagnostics_read = 0.0
         self._diagnostics: dict[str, Any] = {}
         self.device = device
@@ -83,6 +85,7 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
 
     async def _async_update_data(self) -> dict[str, Any]:
         try:
+            revision = self._ir_revision
             lighting_v2 = await self.client.async_get_lighting_v2()
             doorbell_volumes = await self.client.async_get_doorbell_volumes()
             audio_input_volume = await self.client.async_get_audio_input_volume()
@@ -94,7 +97,8 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
                     self._next_diagnostics_read = monotonic() + 300
             else:
                 detection = {"motion_detection_enabled": await self.client.async_get_motion_detection_enabled()}
-            return {
+            data = {
+                "schedule_periods": schedule_periods(lighting_v2),
                 **detection,
                 **self._diagnostics,
                 "ring_light_enabled": await self.client.async_get_ring_light_enabled(),
@@ -106,6 +110,10 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
                 **doorbell_volumes,
                 "microphone_volume": audio_input_volume,
             }
+            if revision != self._ir_revision:
+                for key in ("infrared_light_enabled", "night_vision_mode"):
+                    data[key] = self.data.get(key)
+            return data
         except AmcrestDoorbellAuthError as err:
             raise ConfigEntryAuthFailed from err
         except AmcrestDoorbellConnectionError as err:
@@ -127,6 +135,17 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
                 await self.async_refresh()
                 detail = str(err) or type(err).__name__
                 raise HomeAssistantError(f"Could not confirm {key}: {detail}") from err
+            if key == "night_vision_mode" and self.last_update_success:
+                try:
+                    lights = await self.client.async_get_lighting_v2()
+                    image = await self.client.async_get_image_settings(lights)
+                except (ClientError, TimeoutError, AmcrestDoorbellError):
+                    image = {}
+                if image.get(key) == value:
+                    self._ir_revision += 1
+                    self.async_set_updated_data({**self.data, key: value,
+                                                 "infrared_light_enabled": self._lighting_is_on(lights, 0)})
+                    return
             if key in {"dst_enabled", "video_preset"}:
                 self._next_diagnostics_read = 0.0
             await self.async_refresh()

@@ -395,9 +395,21 @@ class AmcrestDoorbellClient:
             if response is not None:
                 response.close()
 
-    async def _get(self, path: str) -> dict[str, str]:
+    async def async_wifi_signal(self) -> int | None:
+        rows = await self._get("/cgi-bin/wlan.cgi?action=scanWlanDevices", timeout=25)
+        connected = [k.removesuffix(".ApConnected") for k, value in rows.items()
+                     if re.fullmatch(r"wlanDevice\[\d+\]\.ApConnected", k) and value == "2"]
+        if len(connected) != 1:
+            return None
+        try:
+            signal = int(rows[connected[0] + ".RSSIQuality"])
+        except (KeyError, ValueError):
+            return None
+        return signal if -100 <= signal < 0 else None
+
+    async def _get(self, path: str, *, timeout: int = REQUEST_TIMEOUT_SECONDS) -> dict[str, str]:
         """Issue a GET request and parse the key/value response."""
-        async with async_timeout.timeout(REQUEST_TIMEOUT_SECONDS):
+        async with async_timeout.timeout(timeout):
             response = None
             try:
                 auth = DigestAuth(self._username, self._password, self._session)

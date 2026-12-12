@@ -52,6 +52,12 @@
       "frame_rate": {
         "name": "Video frame rate"
       },
+      "wireless_signal": {
+        "name": "Wi-Fi signal strength"
+      },
+      "schedule_periods": {
+        "name": "Night light schedule periods"
+      },
       "sd_card_used": {
         "name": "SD card used"
       },

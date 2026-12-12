@@ -120,6 +120,27 @@ class SettingsTests(unittest.IsolatedAsyncioTestCase):
             await self.client.async_set_setting("video_preset", "2K")
         self.client._get.assert_awaited_once()
 
+    async def test_signal_uses_only_connected_access_point(self):
+        rows = {"wlanDevice[0].ApConnected": "1", "wlanDevice[0].RSSIQuality": "-42",
+                "wlanDevice[1].ApConnected": "2", "wlanDevice[1].RSSIQuality": "-62"}
+        self.client._get = AsyncMock(return_value=rows)
+        self.assertEqual(await self.client.async_wifi_signal(), -62)
+        rows["wlanDevice[0].ApConnected"] = "2"
+        self.assertIsNone(await self.client.async_wifi_signal())
+
+    def test_saved_schedule_independent_of_enabled_state(self):
+        from custom_components.amcrest_doorbell.settings import schedule_periods
+
+        prefix = "table.Lighting_V2[0][0][1]."
+        rows = {prefix + "LightType": "WhiteLight", prefix + "TimeSectionEnable": "false"}
+        for day in range(7):
+            rows[prefix + f"TimeSection[{day}][0]"] = "1 17:00:00-24:00:00"
+            rows[prefix + f"TimeSection[{day}][1]"] = "0 00:00:00-24:00:00"
+        self.assertEqual(schedule_periods(rows)["Sunday"], ["17:00:00–24:00:00"])
+        self.assertEqual(len(schedule_periods(rows)), 7)
+        rows[prefix + "TimeSection[6][0]"] = "bad"
+        self.assertIsNone(schedule_periods(rows))
+
     def test_off_mode_wins_over_stale_lamp_state(self):
         prefix = "table.Lighting_V2[0][0][0]"
         power = AmcrestDoorbellDataUpdateCoordinator._lighting_is_on

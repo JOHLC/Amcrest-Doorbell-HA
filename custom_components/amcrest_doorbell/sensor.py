@@ -1,5 +1,9 @@
 """Diagnostic sensors for device-reported settings and storage."""
 
+from datetime import timedelta
+import logging
+
+from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory, UnitOfInformation
@@ -18,7 +22,35 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         sensors.append(AmcrestDoorbellStatusSensor(coordinator, "video_resolution"))
         sensors.append(AmcrestDoorbellFrameRateSensor(coordinator, "frame_rate"))
         sensors.append(AmcrestDoorbellMACSensor(coordinator))
+        sensors.append(ScheduleSensor(coordinator, "schedule_periods"))
     async_add_entities(sensors)
+    if coordinator.device.model.upper() == "AD410":
+        wifi = DataUpdateCoordinator(
+            hass, logging.getLogger(__name__), name="AD410 wireless signal",
+            update_method=coordinator.client.async_wifi_signal, update_interval=timedelta(minutes=30),
+            always_update=False, config_entry=entry,
+        )
+        await wifi.async_refresh()
+        async_add_entities([WirelessSignalSensor(wifi, coordinator.device.serial_number)])
+
+
+class WirelessSignalSensor(CoordinatorEntity, SensorEntity):
+    """Read the connected access point on a separate, low-frequency schedule."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "wireless_signal"
+    _attr_device_class = SensorDeviceClass.SIGNAL_STRENGTH
+    _attr_native_unit_of_measurement = "dBm"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator, serial):
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{serial}_wireless_signal"
+        self._attr_device_info = {"identifiers": {(DOMAIN, serial)}}
+
+    @property
+    def native_value(self):
+        return self.coordinator.data
 
 
 class AmcrestDoorbellMACSensor(AmcrestDoorbellDiagnosticEntity, SensorEntity):
@@ -36,6 +68,24 @@ class AmcrestDoorbellStatusSensor(AmcrestDoorbellSettingEntity, SensorEntity):
     """Display the device's current configuration."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+
+class ScheduleSensor(AmcrestDoorbellStatusSensor):
+    """Display the saved schedule with daily windows available as attributes."""
+
+    @property
+    def native_value(self) -> str | None:
+        days = self.coordinator.data.get(self._key)
+        if days is None:
+            return None
+        windows = list(days.values())
+        if all(row == windows[0] for row in windows):
+            return ", ".join(windows[0]) or "No active periods"
+        return "Varies by day"
+
+    @property
+    def extra_state_attributes(self):
+        return self.coordinator.data.get(self._key) or {}
 
 
 class AmcrestDoorbellStorageSensor(AmcrestDoorbellStatusSensor):
