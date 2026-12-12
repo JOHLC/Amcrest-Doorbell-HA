@@ -1,6 +1,7 @@
 {
   "domain": "amcrest_doorbell",
   "name": "Amcrest Doorbell",
+  "categories": ["security_safety.doorbells_intercoms"],
   "codeowners": ["@JOHLC"],
   "config_flow": true,
   "documentation": "https://github.com/JOHLC/Amcrest-Doorbell-HA#readme",
@@ -8,5 +9,5 @@
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/JOHLC/Amcrest-Doorbell-HA/issues",
   "requirements": [],
-  "version": "2026.12.11.15"
+  "version": "2026.12.11.16"
 }
