@@ -20,7 +20,7 @@ class AmcrestDoorbellRestartButton(AmcrestDoorbellEntity, ButtonEntity):
     """Restart the camera when explicitly pressed."""
 
     _attr_device_class = ButtonDeviceClass.RESTART
-    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_translation_key = "restart_doorbell"
 
     def __init__(self, coordinator) -> None:

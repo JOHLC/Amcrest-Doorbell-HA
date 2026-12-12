@@ -35,6 +35,7 @@ async def async_setup_entry(
 class AmcrestDoorbellStreamBinarySensor(BinarySensorEntity, RestoreEntity):
     """Report event stream health independently of settings polling."""
 
+    _attr_entity_registry_enabled_default = False
     _attr_translation_key = "event_stream"
     _attr_has_entity_name = True
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY

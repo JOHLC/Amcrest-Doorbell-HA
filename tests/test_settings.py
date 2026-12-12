@@ -22,6 +22,7 @@ class SettingsTests(unittest.IsolatedAsyncioTestCase):
     async def test_white_light_modes_and_retained_strobe_while_off(self):
         prefix = "Lighting_V2[0][0][1]"
         for choice, mode, state in (("steady", "ForceOn", "On"), ("strobe", "ForceOn", "Flicker"), ("off", "Off", "Flicker")):
+            self.client.async_get_lighting_v2 = AsyncMock(return_value={})
             self.client._get = AsyncMock(return_value={"OK": "OK"})
             await self.client.async_set_setting("white_light_mode", choice)
             query = parse_qs(urlsplit(self.client._get.await_args.args[0]).query)
@@ -31,6 +32,19 @@ class SettingsTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(query, expected)
             raw = {"table." + prefix + ".Mode": mode, "table." + prefix + ".State": state}
             self.assertEqual(AmcrestDoorbellDataUpdateCoordinator._white_light_mode(raw), choice)
+
+    async def test_strobe_to_steady_cycles_power(self):
+        prefix = "Lighting_V2[0][0][1]"
+        self.client.async_get_lighting_v2 = AsyncMock(return_value={
+            "table." + prefix + ".Mode": "ForceOn", "table." + prefix + ".State": "Flicker",
+        })
+        self.client._get = AsyncMock(return_value={"OK": "OK"})
+        await self.client.async_set_setting("white_light_mode", "steady")
+        commands = [parse_qs(urlsplit(call.args[0]).query) for call in self.client._get.await_args_list]
+        self.assertEqual(commands, [
+            {"action": ["setConfig"], prefix + ".Mode": ["Off"]},
+            {"action": ["setConfig"], prefix + ".Mode": ["ForceOn"], prefix + ".State": ["On"]},
+        ])
 
     async def test_motion_round_trip_and_other_pairs(self):
         for level, (sensitivity, threshold) in enumerate([(40, 20), (40, 8), (60, 8), (70, 3), (80, 1)], start=1):

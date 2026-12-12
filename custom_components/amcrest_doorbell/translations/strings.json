@@ -85,7 +85,7 @@
         "name": "Wide dynamic range (WDR)"
       },
       "deterrence_on_motion": {
-        "name": "Deterrence light on motion"
+        "name": "Motion lighting"
       },
       "night_light_schedule": {
         "name": "Night light schedule"
@@ -133,6 +133,11 @@
           "password": "Password"
         }
       },
+      "reconfigure": {
+        "title": "Doorbell connection",
+        "description": "Leave the password empty to keep the saved password.",
+        "data": {"host": "Host", "port": "Port", "username": "Username", "password": "New password"}
+      },
       "reauth_confirm": {
         "title": "Re-authenticate Amcrest Doorbell",
         "description": "The credentials for {name} are no longer valid. Enter updated credentials.",
@@ -148,6 +153,8 @@
       "unknown": "An unexpected error occurred."
     },
     "abort": {
+      "wrong_device": "This connection belongs to a different doorbell.",
+      "reconfigure_successful": "Doorbell connection updated.",
       "already_configured": "This doorbell is already configured.",
       "reauth_successful": "Re-authentication was successful."
     }

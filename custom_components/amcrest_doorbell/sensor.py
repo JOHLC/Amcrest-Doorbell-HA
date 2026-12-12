@@ -30,7 +30,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
             update_method=coordinator.client.async_wifi_signal, update_interval=timedelta(minutes=30),
             always_update=False, config_entry=entry,
         )
-        await wifi.async_refresh()
+
         async_add_entities([WirelessSignalSensor(wifi, coordinator.device.serial_number)])
 
 
@@ -52,10 +52,18 @@ class WirelessSignalSensor(CoordinatorEntity, SensorEntity):
     def native_value(self):
         return self.coordinator.data
 
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        task = self.coordinator.config_entry.async_create_background_task(
+            self.hass, self.coordinator.async_refresh(), "AD410 initial Wi-Fi scan"
+        )
+        self.async_on_remove(task.cancel)
+
 
 class AmcrestDoorbellMACSensor(AmcrestDoorbellDiagnosticEntity, SensorEntity):
     """Report the wireless interface address independently of network integrations."""
 
+    _attr_entity_registry_enabled_default = False
     _attr_translation_key = "wireless_mac"
 
     def __init__(self, coordinator) -> None:
@@ -66,6 +74,8 @@ class AmcrestDoorbellMACSensor(AmcrestDoorbellDiagnosticEntity, SensorEntity):
 
 class AmcrestDoorbellStatusSensor(AmcrestDoorbellSettingEntity, SensorEntity):
     """Display the device's current configuration."""
+
+    _attr_entity_registry_enabled_default = False
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
@@ -91,6 +101,7 @@ class ScheduleSensor(AmcrestDoorbellStatusSensor):
 class AmcrestDoorbellStorageSensor(AmcrestDoorbellStatusSensor):
     """Report the mounted SD card's usage in GiB."""
 
+    _attr_entity_registry_enabled_default = True
     _attr_device_class = SensorDeviceClass.DATA_SIZE
     _attr_native_unit_of_measurement = UnitOfInformation.GIBIBYTES
     _attr_suggested_display_precision = 2

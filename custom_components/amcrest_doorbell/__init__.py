@@ -293,7 +293,7 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
             return False
         if mode == "ForceOn":
             return True
-        return {"On": True, "Off": False}.get(data.get(prefix + ".State"))
+        return {"On": True, "Off": False, "Flicker": True}.get(data.get(prefix + ".State"))
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
