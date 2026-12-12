@@ -32,7 +32,7 @@ class AmcrestDoorbellRingLight(AmcrestDoorbellEntity, LightEntity):
     """Represent the AD410 ring light."""
 
     _attr_entity_category = EntityCategory.CONFIG
-    _attr_name = "Indicator light"
+    _attr_name = "Doorbell button light"
     _attr_translation_key = "ring_light"
     _attr_color_mode = ColorMode.ONOFF
     _attr_supported_color_modes = {ColorMode.ONOFF}
@@ -133,7 +133,7 @@ class AmcrestDoorbellInfraredLight(_AmcrestDoorbellLightingV2Base):
 class AmcrestDoorbellWhiteLight(_AmcrestDoorbellLightingV2Base):
     """Represent the AD410 white light control from Lighting_V2."""
 
-    _attr_name = "White light"
+    _attr_name = "Floodlight"
     _attr_translation_key = "white_light"
     _attr_icon = "mdi:lightbulb-spot"
     _data_key_enabled = "white_light_enabled"

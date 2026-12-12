@@ -27,7 +27,7 @@ Each test changed only its matching app value. The generic audio outputs and the
 
 ## AD410 settings and SD card
 
-**Indicator light** controls the light around the button. **Record audio** controls the local recording audio flag. **Microphone input volume** adjusts the input at the door. **Speaker volume** controls playback at the door.
+**Doorbell button light** controls the illuminated ring around the physical button. **Floodlight** controls the white lamp, with Steady and Strobe effects. **Timestamp overlay** and **Camera name overlay** control their respective video labels. **Record audio** controls the local recording audio flag. **Microphone input volume** adjusts the input at the door. **Speaker volume** controls playback at the door.
 
 **Human detection** controls the channel's human-only region rule. **Human Detection sensitivity** offers Low, Medium, and High. **Motion sensitivity** offers the five app levels and changes the sensitivity and threshold together in the first motion window. These mappings were measured on firmware `1.000.00AC002.0.R`. An unrecognized pair shows as unknown. After a write, Home Assistant reads the setting back. The human controls require exactly one matching rule.
 
@@ -35,7 +35,7 @@ Each test changed only its matching app value. The generic audio outputs and the
 
 **Doorbell tone** selects Classic Doorbell, Four-Tone Doorbell, or Melody. **Night vision mode** sets On, Off, or Auto for the infrared lights and the camera’s color mode together. **Wide dynamic range (WDR)** controls image processing in high-contrast scenes. **Daylight saving time** sets the local camera clock’s DST flag.
 
-**Motion lighting** controls the flash flags on motion and on the human-only detection rule. If the two flags disagree, its state is unknown until they agree again. **Night light schedule** enables or disables the saved white-light schedule. The Night light schedule periods sensor reports the saved times even while disabled. Its attributes list the windows for each day. Edit the times in the Amcrest app.
+**Motion lighting** controls the flash flags on motion and on the human-only detection rule. If the two flags disagree, its state is unknown until they agree again. **Floodlight schedule** enables or disables the saved floodlight time windows. The Night light schedule periods sensor reports the saved times even while disabled. Its attributes list the windows for each day. Edit the times in the Amcrest app.
 
 The **Infrared light** On and Off actions use the matching night-vision presets on AD410, so the IR lights and camera color mode follow the same selection. The AD410 IR light offers on/off control. HA verifies its light and image profiles immediately after a change. Use **Night vision mode** to return to Auto. An explicit Off mode takes precedence when the firmware continues to report the lamp state as On.
 

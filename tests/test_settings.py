@@ -215,18 +215,35 @@ class SettingsTests(unittest.IsolatedAsyncioTestCase):
         for enabled in (True, False):
             wanted = str(enabled).lower()
             old = str(not enabled).lower()
-            self.client._get = AsyncMock(side_effect=[*tables(old, old), {"OK": "OK"}, *tables(wanted, wanted)])
+            self.client._get = AsyncMock(side_effect=[*tables(old, old), {"OK": "OK"}, {"OK": "OK"}, *tables(wanted, wanted)])
             await self.client.async_set_setting("deterrence_on_motion", enabled)
-            cmd = self.client._get.await_args_list[2].args[0]
-            fields = parse_qs(urlsplit(cmd).query)
-            self.assertEqual(fields, {"action": ["setConfig"], motion_key: [wanted], human_key: [wanted]})
-        self.client._get = AsyncMock(side_effect=[*tables("false", "false"), {"OK": "OK"},
+            writes = [parse_qs(urlsplit(call.args[0]).query) for call in self.client._get.await_args_list[2:4]]
+            self.assertEqual(writes, [{"action": ["setConfig"], motion_key: [wanted]},
+                                      {"action": ["setConfig"], human_key: [wanted]}])
+        self.client._get = AsyncMock(side_effect=[*tables("false", "false"), {"OK": "OK"}, {"OK": "OK"},
                                                  *tables("true", "false"), {"OK": "OK"}])
-        with self.assertRaisesRegex(AmcrestDoorbellError, "both deterrence flags"):
+        with self.assertRaisesRegex(AmcrestDoorbellError, "both motion lighting flags"):
             await self.client.async_set_setting("deterrence_on_motion", True)
         self.assertTrue(self.client._get.await_args.args[0].endswith(motion_key + "=false"))
         self.client._get = AsyncMock(side_effect=[*tables("true", "false"), {}])
         self.assertIsNone((await self.client.async_get_detection_settings())["deterrence_on_motion"])
+
+    async def test_title_overlays_are_independent(self):
+        self.client._get = AsyncMock(return_value={
+            "table.VideoWidget[0].TimeTitle.EncodeBlend": "true",
+            "table.VideoWidget[0].TimeTitle.PreviewBlend": "true",
+            "table.VideoWidget[0].ChannelTitle.EncodeBlend": "false",
+            "table.VideoWidget[0].ChannelTitle.PreviewBlend": "true",
+        })
+        self.assertEqual(await self.client.async_get_video_overlays(),
+                         {"timestamp_overlay": True, "camera_name_overlay": None})
+        for key, title in (("timestamp_overlay", "TimeTitle"), ("camera_name_overlay", "ChannelTitle")):
+            self.client._get = AsyncMock(return_value={"OK": "OK"})
+            await self.client.async_set_setting(key, False)
+            self.assertEqual(parse_qs(urlsplit(self.client._get.await_args.args[0]).query), {
+                "action": ["setConfig"], f"VideoWidget[0].{title}.EncodeBlend": ["false"],
+                f"VideoWidget[0].{title}.PreviewBlend": ["false"],
+            })
 
     async def test_schedule_only_changes_white_light_enable(self):
         p = "Lighting_V2[0][0][1]"

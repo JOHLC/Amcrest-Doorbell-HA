@@ -26,6 +26,7 @@ async def async_setup_entry(
             "record_audio", "human_detection", "dst_enabled", "wdr_enabled",
             "deterrence_on_motion", "night_light_schedule",
         )
+        keys += tuple(key for key in ("timestamp_overlay", "camera_name_overlay") if key in coordinator.data)
         entities.extend(AmcrestDoorbellSettingSwitch(coordinator, key) for key in keys)
     async_add_entities(entities)
 
@@ -80,7 +81,7 @@ class AmcrestDoorbellMotionDetectionSwitch(AmcrestDoorbellEntity, SwitchEntity):
 class AmcrestDoorbellLogoOverlaySwitch(AmcrestDoorbellEntity, SwitchEntity):
     """Control the AD410 logo overlay."""
 
-    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_name = "Logo overlay"
     _attr_translation_key = "logo_overlay"
     _attr_icon = "mdi:card-text-outline"

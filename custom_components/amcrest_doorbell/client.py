@@ -24,6 +24,9 @@ from .settings import (
 )
 from .event_stream import STREAM_IDLE_SECONDS, read_messages
 
+TITLE_OVERLAYS = {"timestamp_overlay": "TimeTitle", "camera_name_overlay": "ChannelTitle"}
+
+
 SSL_CONTEXT = ssl.create_default_context()
 SSL_CONTEXT.set_ciphers("DEFAULT")
 SSL_CONTEXT.check_hostname = False
@@ -182,6 +185,9 @@ class AmcrestDoorbellClient:
                 fields[prefix + ".State"] = "Flicker" if value == "strobe" else "On"
                 if brightness is not None:
                     fields[prefix + ".MiddleLight[0].Light"] = brightness
+        elif key in TITLE_OVERLAYS and isinstance(value, bool):
+            prefix = f"VideoWidget[0].{TITLE_OVERLAYS[key]}"
+            fields = {prefix + "." + flag: str(value).lower() for flag in ("EncodeBlend", "PreviewBlend")}
         elif key == "night_light_schedule" and isinstance(value, bool):
             if white_light_schedule(await self.async_get_lighting_v2()) is None:
                 raise AmcrestDoorbellError("Could not identify the white light schedule")
@@ -293,19 +299,21 @@ class AmcrestDoorbellClient:
             raise AmcrestDoorbellError("Could not identify both motion and human deterrence settings")
         target = dict.fromkeys(original, str(enabled).lower())
         try:
-            await self._write_fields("deterrence on motion", target)
-        except AmcrestDoorbellError as err:
+            for field, value in target.items():
+                if original[field] != value:
+                    await self._write_fields("motion lighting", {field: value})
+        except (AmcrestDoorbellError, aiohttp.ClientError, TimeoutError) as err:
             failure = err
         else:
             failure = None
         current = await self._get_deterrence_flags()
         if current == target:
             return
-        if current.keys() == original.keys() and len(set(current.values())) > 1:
-            restore = {k: v for k, v in original.items() if current[k] == target[k] and current[k] != v}
-            if restore:
-                await self._write_fields("restore previous deterrence flags", restore)
-        raise AmcrestDoorbellError("The device did not confirm both deterrence flags") from failure
+        if current.keys() == original.keys():
+            for field, old_value in original.items():
+                if current[field] == target[field] and current[field] != old_value:
+                    await self._write_fields("restore previous motion lighting", {field: old_value})
+        raise AmcrestDoorbellError("The device did not confirm both motion lighting flags") from failure
 
     async def async_get_device_diagnostics(self) -> dict:
         result = sd_usage(await self._optional_get("/cgi-bin/storageDevice.cgi?action=getDeviceAllInfo"))
@@ -340,13 +348,16 @@ class AmcrestDoorbellClient:
         enabled_str = str(enabled).lower()
         await self._get(f"/cgi-bin/configManager.cgi?action=setConfig&LightGlobal[0].Enable={enabled_str}")
 
-    async def async_get_logo_overlay_enabled(self) -> bool:
-        """Return whether the Amcrest logo overlay is enabled."""
+    async def async_get_video_overlays(self) -> dict[str, bool | None]:
+        """Read the overlay flags for encoded video and local preview in one request."""
         data = await self._get("/cgi-bin/configManager.cgi?action=getConfig&name=VideoWidget")
-        return (
-            data.get("table.VideoWidget[0].PictureTitle.EncodeBlend", "false").lower() == "true"
-            and data.get("table.VideoWidget[0].PictureTitle.PreviewBlend", "false").lower() == "true"
-        )
+        result = {}
+        for key, title in {"logo_overlay_enabled": "PictureTitle", **TITLE_OVERLAYS}.items():
+            prefix = f"table.VideoWidget[0].{title}."
+            flags = [read_bool(data.get(prefix + name)) for name in ("EncodeBlend", "PreviewBlend")]
+            if None not in flags:
+                result[key] = flags[0] if flags[0] == flags[1] else None
+        return result
 
     async def async_set_logo_overlay_enabled(self, enabled: bool) -> None:
         """Enable or disable the Amcrest logo overlay."""
