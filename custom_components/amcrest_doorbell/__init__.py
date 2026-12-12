@@ -134,6 +134,8 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
                     await self.client.async_set_setting(key, value, brightness=brightness)
             except (AmcrestDoorbellError, ClientError, TimeoutError) as err:
                 await self.async_refresh()
+                if key == "night_vision_mode" and brightness is None and self.last_update_success and self.data.get(key) == value:
+                    return
                 detail = str(err) or type(err).__name__
                 raise HomeAssistantError(f"Could not confirm {key}: {detail}") from err
             if key == "night_vision_mode" and self.last_update_success:

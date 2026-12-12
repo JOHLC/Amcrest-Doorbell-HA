@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
+import asyncio
 import re
 import ssl
 import socket
@@ -191,16 +192,26 @@ class AmcrestDoorbellClient:
         elif key == "doorbell_tone" and value in TONE_FILES:
             fields = {"VideoTalkPhoneGeneral.RingFile": TONE_FILES[value]}
         elif key == "night_vision_mode" and value in NIGHT_MODES:
-            image = await self.async_get_image_settings(await self.async_get_lighting_v2())
-            if "night_vision_mode" not in image:
+            lights = await self.async_get_lighting_v2()
+            image = await self._optional_config("VideoInOptions")
+            if "night_vision_mode" not in night_vision_settings(lights, image):
                 raise AmcrestDoorbellError("Could not identify the infrared and image profiles")
             ir, color = NIGHT_MODES[value]
             fields = {p + ".Mode": ir for p in IR_PROFILES}
-            fields["VideoInOptions[0].DayNightColor"] = color
+            color_field = "VideoInOptions[0].DayNightColor"
             if brightness is not None:
                 if value != "on" or not 0 <= brightness <= 100:
                     raise ValueError("Infrared brightness requires On mode and a level from 0 to 100")
                 fields.update({p + ".MiddleLight[0].Light": brightness for p in IR_PROFILES})
+            if image.get("table." + color_field) != color:
+                await self._write_fields(key, {color_field: color})
+            if any(lights.get("table." + field) != str(setting) for field, setting in fields.items()):
+                await self._write_fields(key, fields)
+            if brightness is not None:
+                actual = await self._read_fields(fields)
+                if any(actual[field] != str(setting) for field, setting in fields.items()):
+                    raise AmcrestDoorbellError("The device did not confirm the requested infrared brightness")
+            return
         elif key == "wdr_enabled" and isinstance(value, bool):
             fields = {"VideoInOptions[0].WideDynamicRange": int(value)}
         elif key == "video_preset" and value in VIDEO_PRESETS:
@@ -246,6 +257,20 @@ class AmcrestDoorbellClient:
         try:
             response = await self._get(f"/cgi-bin/configManager.cgi?action=setConfig&{query}")
         except (TimeoutError, aiohttp.ClientConnectionError) as err:
+            # Image pipeline changes may still be applying when the HTTP response is lost.
+            if key == "night_vision_mode":
+                try:
+                    async with asyncio.timeout(12):
+                        while True:
+                            try:
+                                actual = await self._read_fields(fields)
+                            except (TimeoutError, aiohttp.ClientConnectionError):
+                                actual = {}
+                            if all(actual.get(field) == str(value) for field, value in fields.items()):
+                                return
+                            await asyncio.sleep(1)
+                except TimeoutError:
+                    raise AmcrestDoorbellError(f"The device did not confirm {key} after the timeout") from err
             # The camera can apply a write before losing its response.
             try:
                 actual = await self._read_fields(fields)

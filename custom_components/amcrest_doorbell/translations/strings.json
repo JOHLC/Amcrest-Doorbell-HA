@@ -93,7 +93,7 @@
     },
     "button": {
       "restart_doorbell": {
-        "name": "Restart doorbell"
+        "name": "Restart"
       }
     },
     "select": {
