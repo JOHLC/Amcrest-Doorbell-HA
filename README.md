@@ -53,4 +53,4 @@ Open the doorbell device under **Settings → Devices & services → Amcrest Doo
 
 When reporting a problem, include the doorbell model and firmware, the Home Assistant version, the integration version, and the relevant log message. [Report an issue](https://github.com/JOHLC/Amcrest-Doorbell-HA/issues) · [Amcrest HTTP API documentation](https://support.amcrest.com/hc/en-us/articles/360001295952-Amcrest-HTTP-API-SDK)
 
-The Amcrest icon and wordmark come from the [Home Assistant brands collection](https://github.com/home-assistant/brands/tree/master/core_integrations/amcrest).
+The integration code is available under the [MIT License](LICENSE). The Amcrest icon and wordmark come from the [Home Assistant brands collection](https://github.com/home-assistant/brands/tree/master/core_integrations/amcrest) and are excluded from the code license.

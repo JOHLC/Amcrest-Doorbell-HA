@@ -38,6 +38,7 @@ class InfraredActiveSensor(AmcrestDoorbellDiagnosticEntity, BinarySensorEntity):
     """Report the AD410 IR lamp status from the current settings poll."""
 
     _attr_translation_key = "infrared_active"
+    _attr_entity_registry_enabled_default = False
     _attr_icon = "mdi:weather-night"
 
     def __init__(self, coordinator) -> None:
