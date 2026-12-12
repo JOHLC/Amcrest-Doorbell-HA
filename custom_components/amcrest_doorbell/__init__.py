@@ -106,6 +106,7 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
                 "infrared_light_enabled": self._lighting_is_on(lighting_v2, 0),
                 "infrared_light_brightness": self._lighting_brightness(lighting_v2, 0),
                 "white_light_enabled": self._lighting_is_on(lighting_v2, 1),
+                "white_light_mode": self._white_light_mode(lighting_v2),
                 "white_light_brightness": self._lighting_brightness(lighting_v2, 1),
                 **doorbell_volumes,
                 "microphone_volume": audio_input_volume,
@@ -274,6 +275,15 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
         key = f"table.Lighting_V2[0][0][{light_index}].MiddleLight[0].Light"
         value = data.get(key)
         return int(value) if value is not None else None
+
+    @staticmethod
+    def _white_light_mode(data: dict[str, str]) -> str | None:
+        prefix = "table.Lighting_V2[0][0][1]"
+        if data.get(prefix + ".Mode") == "Off":
+            return "off"
+        if data.get(prefix + ".Mode") == "ForceOn":
+            return {"On": "steady", "Flicker": "strobe"}.get(data.get(prefix + ".State"))
+        return None
 
     @staticmethod
     def _lighting_is_on(data: dict[str, str], light_index: int) -> bool | None:

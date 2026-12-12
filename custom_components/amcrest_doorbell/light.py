@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from homeassistant.components.light import ATTR_BRIGHTNESS, ColorMode, LightEntity
+from homeassistant.components.light import ATTR_BRIGHTNESS, ATTR_EFFECT, ColorMode, LightEntity, LightEntityFeature
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -142,3 +142,30 @@ class AmcrestDoorbellWhiteLight(_AmcrestDoorbellLightingV2Base):
     def __init__(self, coordinator) -> None:
         super().__init__(coordinator)
         self._attr_unique_id = f"{self._device.serial_number}_white_light"
+        if self._device.model.upper() == "AD410":
+            self._attr_supported_features = LightEntityFeature.EFFECT
+            self._attr_effect_list = ["Steady", "Strobe"]
+
+    @property
+    def effect(self) -> str | None:
+        if self._device.model.upper() == "AD410":
+            return {"steady": "Steady", "strobe": "Strobe"}.get(self.coordinator.data.get("white_light_mode"))
+        return None
+
+    async def async_turn_on(self, **kwargs) -> None:
+        if self._device.model.upper() != "AD410":
+            await super().async_turn_on(**kwargs)
+            return
+        level = kwargs.get(ATTR_BRIGHTNESS)
+        effect = kwargs.get(ATTR_EFFECT, self.effect if level is not None and self.effect else "Steady")
+        if effect not in self._attr_effect_list:
+            raise ValueError(f"Unsupported white light effect: {effect}")
+        await self.coordinator.async_set_setting(
+            "white_light_mode", effect.lower(), brightness=None if level is None else round(level * 100 / 255)
+        )
+
+    async def async_turn_off(self, **kwargs) -> None:
+        if self._device.model.upper() != "AD410":
+            await super().async_turn_off(**kwargs)
+            return
+        await self.coordinator.async_set_setting("white_light_mode", "off")
