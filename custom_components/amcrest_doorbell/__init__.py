@@ -9,7 +9,7 @@ import logging
 from time import monotonic
 from typing import Any
 
-from aiohttp import ClientSession, TCPConnector
+from aiohttp import ClientError, ClientSession, TCPConnector
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 from homeassistant.core import HomeAssistant
@@ -111,16 +111,22 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
         except AmcrestDoorbellConnectionError as err:
             raise UpdateFailed(f"Error communicating with doorbell: {err}") from err
 
-    async def async_set_setting(self, key: str, value: bool | int | str) -> None:
+    async def async_set_setting(
+        self, key: str, value: bool | int | str, *, brightness: int | None = None
+    ) -> None:
         """Serialize changes and confirm each through a fresh device read."""
         async with self._settings_write_lock:
             try:
                 if key in VOLUME_FIELDS:
                     await self.client.async_set_doorbell_volume(key, value)
-                else:
+                elif brightness is None:
                     await self.client.async_set_setting(key, value)
-            except AmcrestDoorbellError as err:
-                raise HomeAssistantError(str(err)) from err
+                else:
+                    await self.client.async_set_setting(key, value, brightness=brightness)
+            except (AmcrestDoorbellError, ClientError, TimeoutError) as err:
+                await self.async_refresh()
+                detail = str(err) or type(err).__name__
+                raise HomeAssistantError(f"Could not confirm {key}: {detail}") from err
             if key in {"dst_enabled", "video_preset"}:
                 self._next_diagnostics_read = 0.0
             await self.async_refresh()
@@ -251,12 +257,14 @@ class AmcrestDoorbellDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]
         return int(value) if value is not None else None
 
     @staticmethod
-    def _lighting_is_on(data: dict[str, str], light_index: int) -> bool:
-        state = data.get(f"table.Lighting_V2[0][0][{light_index}].State")
-        if state is not None:
-            return state.lower() != "off"
-        mode = data.get(f"table.Lighting_V2[0][0][{light_index}].Mode", "Off")
-        return mode.lower() != "off"
+    def _lighting_is_on(data: dict[str, str], light_index: int) -> bool | None:
+        prefix = f"table.Lighting_V2[0][0][{light_index}]"
+        mode = data.get(prefix + ".Mode")
+        if mode == "Off":
+            return False
+        if mode == "ForceOn":
+            return True
+        return {"On": True, "Off": False}.get(data.get(prefix + ".State"))
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:

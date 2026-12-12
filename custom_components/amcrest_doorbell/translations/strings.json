@@ -77,6 +77,12 @@
       },
       "wdr_enabled": {
         "name": "Wide dynamic range (WDR)"
+      },
+      "deterrence_on_motion": {
+        "name": "Deterrence light on motion"
+      },
+      "night_light_schedule": {
+        "name": "Night light schedule"
       }
     },
     "button": {

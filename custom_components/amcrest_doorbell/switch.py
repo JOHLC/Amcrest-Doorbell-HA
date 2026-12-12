@@ -21,7 +21,11 @@ async def async_setup_entry(
     coordinator = runtime_data.coordinator
     entities = [AmcrestDoorbellMotionDetectionSwitch(coordinator), AmcrestDoorbellLogoOverlaySwitch(coordinator)]
     if coordinator.device.model.upper() == "AD410":
-        entities.extend(AmcrestDoorbellSettingSwitch(coordinator, key) for key in ("record_audio", "human_detection", "dst_enabled", "wdr_enabled"))
+        keys = (
+            "record_audio", "human_detection", "dst_enabled", "wdr_enabled",
+            "deterrence_on_motion", "night_light_schedule",
+        )
+        entities.extend(AmcrestDoorbellSettingSwitch(coordinator, key) for key in keys)
     async_add_entities(entities)
 
 
