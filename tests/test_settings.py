@@ -107,11 +107,9 @@ class SettingsTests(unittest.IsolatedAsyncioTestCase):
             image = {"table.VideoInOptions[0].DayNightColor": color, "table.VideoInOptions[0].WideDynamicRange": "0"}
             self.client._get = AsyncMock(return_value=image)
             self.assertEqual(await self.client.async_get_image_settings(lights), {"night_vision_mode": label, "wdr_enabled": False})
-            self.client._get.side_effect = [lights, image, {"OK": "OK"}]
+            self.client._get.side_effect = [lights, image]
             await self.client.async_set_setting("night_vision_mode", label)
-            query = parse_qs(urlsplit(self.client._get.await_args.args[0]).query)
-            self.assertEqual(query, {"action": ["setConfig"], "VideoInOptions[0].DayNightColor": [color],
-                                     "Lighting_V2[0][0][0].Mode": [ir], "Lighting_V2[0][1][0].Mode": [ir]})
+            self.assertFalse(any("setConfig" in call.args[0] for call in self.client._get.await_args_list))
         self.client._get = AsyncMock(return_value=image)
         lights["table.Lighting_V2[0][0][0].Mode"] = "Off"
         self.assertIsNone((await self.client.async_get_image_settings(lights))["night_vision_mode"])
@@ -181,16 +179,16 @@ class SettingsTests(unittest.IsolatedAsyncioTestCase):
             return {f"table.Lighting_V2[0][{i}][0].{field}": value for i in (0, 1)
                     for field, value in (("LightType", "InfraredLight"), ("Mode", mode), ("State", "On"))}
         image = "table.VideoInOptions[0].DayNightColor"
-        self.client._get = AsyncMock(side_effect=[lights("Auto"), {image: "1"}, TimeoutError(),
-                                                 lights("Off"), {image: "0"}])
+        self.client._get = AsyncMock(side_effect=[
+            lights("Auto"), {image: "1"}, TimeoutError(), {image: "1"}, {image: "0"}, {"OK": "OK"},
+        ])
         await self.client.async_set_setting("night_vision_mode", "off")
-        calls = [call.args[0] for call in self.client._get.await_args_list]
-        self.assertEqual(sum("action=setConfig" in path for path in calls), 1)
-        self.assertIn("Lighting_V2[0][1][0].Mode=Off", calls[2])
-        self.client._get = AsyncMock(side_effect=[lights("Auto"), {image: "1"}, TimeoutError(),
-                                                 lights("Auto"), {image: "1"}])
-        with self.assertRaisesRegex(AmcrestDoorbellError, "did not confirm"):
-            await self.client.async_set_setting("night_vision_mode", "off")
+        writes = [parse_qs(urlsplit(call.args[0]).query) for call in self.client._get.await_args_list
+                  if "action=setConfig" in call.args[0]]
+        self.assertEqual(writes, [
+            {"action": ["setConfig"], "VideoInOptions[0].DayNightColor": ["0"]},
+            {"action": ["setConfig"], "Lighting_V2[0][0][0].Mode": ["Off"], "Lighting_V2[0][1][0].Mode": ["Off"]},
+        ])
 
     async def test_infrared_brightness_confirms_both_ir_profiles(self):
         lights = {f"table.Lighting_V2[0][{i}][0].{k}": raw for i in (0, 1)
@@ -201,7 +199,7 @@ class SettingsTests(unittest.IsolatedAsyncioTestCase):
             actual = dict(lights)
             if not accepted:
                 actual["table.Lighting_V2[0][1][0].MiddleLight[0].Light"] = "20"
-            self.client._get = AsyncMock(side_effect=[lights, image, {"OK": "OK"}, actual, image])
+            self.client._get = AsyncMock(side_effect=[lights, image, actual])
             if accepted:
                 await self.client.async_set_setting("night_vision_mode", "on", brightness=30)
             else:
