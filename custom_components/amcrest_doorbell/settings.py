@@ -25,6 +25,27 @@ IR_PROFILES = ("Lighting_V2[0][0][0]", "Lighting_V2[0][1][0]")
 WHITE_SCHEDULE = "Lighting_V2[0][0][1].TimeSectionEnable"
 
 
+def schedule_periods(lights: dict[str, str]) -> dict[str, list[str]] | None:
+    """Read saved daily windows independently of the master enable flag."""
+    if white_light_schedule(lights) is None:
+        return None
+    days = {}
+    for index, day in enumerate(("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")):
+        prefix = f"table.Lighting_V2[0][0][1].TimeSection[{index}]["
+        rows = [value for key, value in sorted(lights.items()) if key.startswith(prefix)]
+        if not rows:
+            return None
+        periods = []
+        for row in rows:
+            match = re.fullmatch(r"([01]) (\d{2}:\d{2}:\d{2})-(\d{2}:\d{2}:\d{2})", row)
+            if not match:
+                return None
+            if match[1] == "1":
+                periods.append(f"{match[2]}–{match[3]}")
+        days[day] = periods
+    return days
+
+
 def white_light_schedule(lights: dict[str, str]) -> bool | None:
     """Return the enable flag only for the AD410 white light at this position."""
     if lights.get("table.Lighting_V2[0][0][1].LightType") != "WhiteLight":

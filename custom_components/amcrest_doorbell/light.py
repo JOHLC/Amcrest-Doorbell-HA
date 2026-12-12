@@ -107,17 +107,19 @@ class AmcrestDoorbellInfraredLight(_AmcrestDoorbellLightingV2Base):
     def __init__(self, coordinator) -> None:
         super().__init__(coordinator)
         self._attr_unique_id = f"{self._device.serial_number}_infrared_light"
+        if self._device.model.upper() == "AD410":
+            self._attr_supported_color_modes = {ColorMode.ONOFF}
+            self._attr_color_mode = ColorMode.ONOFF
+
+    @property
+    def brightness(self) -> int | None:
+        return None if self._device.model.upper() == "AD410" else super().brightness
 
     async def async_turn_on(self, **kwargs) -> None:
         if self._device.model.upper() != "AD410":
             await super().async_turn_on(**kwargs)
             return
-        level = kwargs.get(ATTR_BRIGHTNESS)
-        if level == 0:
-            await self.async_turn_off()
-            return
-        brightness = max(1, round(level * 100 / 255)) if level is not None else None
-        await self.coordinator.async_set_setting("night_vision_mode", "on", brightness=brightness)
+        await self.coordinator.async_set_setting("night_vision_mode", "on")
 
     async def async_turn_off(self, **kwargs) -> None:
         if self._device.model.upper() != "AD410":
