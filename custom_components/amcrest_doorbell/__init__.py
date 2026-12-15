@@ -371,7 +371,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         ("sensor", "backlight_mode"),
     ]
     if device.model.upper() == "AD410":
-        retired.append(("light", "infrared_light"))
+        retired.extend([("light", "infrared_light"), ("sensor", "wireless_signal")])
     for platform, legacy_key in retired:
         entity_id = registry.async_get_entity_id(platform, DOMAIN, f"{device.serial_number}_{legacy_key}")
         if entity_id and registry.async_get(entity_id).config_entry_id == entry.entry_id:
