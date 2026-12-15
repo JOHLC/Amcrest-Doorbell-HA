@@ -53,9 +53,6 @@
       "frame_rate": {
         "name": "Video frame rate"
       },
-      "wireless_signal": {
-        "name": "Wi-Fi signal strength"
-      },
       "schedule_periods": {
         "name": "Floodlight schedule periods"
       },

@@ -22,8 +22,15 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
             patch.object(integration.dr, "async_get"),
             patch.object(integration.er, "async_get") as registry,
         ):
-            registry.return_value.async_get_entity_id.return_value = None
+            def lookup(platform, domain, unique_id):
+                if (platform, domain, unique_id) == ("sensor", integration.DOMAIN, "test_wireless_signal"):
+                    return "sensor.renamed_signal"
+                return None
+
+            registry.return_value.async_get_entity_id.side_effect = lookup
+            registry.return_value.async_get.return_value.config_entry_id = entry.entry_id
             self.assertTrue(await integration.async_setup_entry(hass, entry))
+        registry.return_value.async_remove.assert_called_once_with("sensor.renamed_signal")
         coordinator.async_start.assert_awaited_once()
         hass.config_entries.async_unload_platforms.side_effect = [False, True]
         self.assertFalse(await integration.async_unload_entry(hass, entry))

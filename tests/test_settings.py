@@ -145,13 +145,21 @@ class SettingsTests(unittest.IsolatedAsyncioTestCase):
             await self.client.async_set_setting("video_preset", "2K")
         self.client._get.assert_awaited_once()
 
-    async def test_signal_uses_only_connected_access_point(self):
-        rows = {"wlanDevice[0].ApConnected": "1", "wlanDevice[0].RSSIQuality": "-42",
-                "wlanDevice[1].ApConnected": "2", "wlanDevice[1].RSSIQuality": "-62"}
-        self.client._get = AsyncMock(return_value=rows)
-        self.assertEqual(await self.client.async_wifi_signal(), -62)
-        rows["wlanDevice[0].ApConnected"] = "2"
-        self.assertIsNone(await self.client.async_wifi_signal())
+    async def test_ad410_diagnostics_use_only_the_existing_coordinator(self):
+        """An extra signal coordinator can interrupt RTSP with active Wi-Fi scans."""
+        from custom_components.amcrest_doorbell.const import DOMAIN
+        from custom_components.amcrest_doorbell.sensor import async_setup_entry
+
+        coordinator = Mock(device=Mock(model="AD410", serial_number="test"))
+        hass = Mock(data={DOMAIN: {"doorbell": Mock(coordinator=coordinator)}})
+        entities = []
+        await async_setup_entry(hass, Mock(entry_id="doorbell"), entities.extend)
+        self.assertTrue(all(entity.coordinator is coordinator for entity in entities))
+        self.assertCountEqual(
+            [entity.unique_id for entity in entities],
+            ["test_sd_card_used", "test_sd_card_available", "test_video_resolution",
+             "test_frame_rate", "test_wireless_mac", "test_schedule_periods"],
+        )
 
     def test_saved_schedule_independent_of_enabled_state(self):
         from custom_components.amcrest_doorbell.settings import schedule_periods

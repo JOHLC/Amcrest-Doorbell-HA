@@ -1,9 +1,5 @@
 """Diagnostic sensors for device-reported settings and storage."""
 
-from datetime import timedelta
-import logging
-
-from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory, UnitOfInformation
@@ -24,40 +20,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         sensors.append(AmcrestDoorbellMACSensor(coordinator))
         sensors.append(ScheduleSensor(coordinator, "schedule_periods"))
     async_add_entities(sensors)
-    if coordinator.device.model.upper() == "AD410":
-        wifi = DataUpdateCoordinator(
-            hass, logging.getLogger(__name__), name="AD410 wireless signal",
-            update_method=coordinator.client.async_wifi_signal, update_interval=timedelta(minutes=30),
-            always_update=False, config_entry=entry,
-        )
-
-        async_add_entities([WirelessSignalSensor(wifi, coordinator.device.serial_number)])
-
-
-class WirelessSignalSensor(CoordinatorEntity, SensorEntity):
-    """Read the connected access point on a separate, low-frequency schedule."""
-
-    _attr_has_entity_name = True
-    _attr_translation_key = "wireless_signal"
-    _attr_device_class = SensorDeviceClass.SIGNAL_STRENGTH
-    _attr_native_unit_of_measurement = "dBm"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, coordinator, serial):
-        super().__init__(coordinator)
-        self._attr_unique_id = f"{serial}_wireless_signal"
-        self._attr_device_info = {"identifiers": {(DOMAIN, serial)}}
-
-    @property
-    def native_value(self):
-        return self.coordinator.data
-
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        task = self.coordinator.config_entry.async_create_background_task(
-            self.hass, self.coordinator.async_refresh(), "AD410 initial Wi-Fi scan"
-        )
-        self.async_on_remove(task.cancel)
 
 
 class AmcrestDoorbellMACSensor(AmcrestDoorbellDiagnosticEntity, SensorEntity):

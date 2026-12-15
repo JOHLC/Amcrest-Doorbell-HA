@@ -31,6 +31,8 @@ Each test changed only its matching app value. The generic audio outputs and the
 
 **Human detection** controls the channel's human-only region rule. **Human Detection sensitivity** offers Low, Medium, and High. **Motion sensitivity** offers the five app levels and changes the sensitivity and threshold together in the first motion window. These mappings were measured on firmware `1.000.00AC002.0.R`. An unrecognized pair shows as unknown. After a write, Home Assistant reads the setting back. The human controls require exactly one matching rule.
 
+The AD410 Wi-Fi signal sensor has been retired. Its active network scan could briefly interrupt live video and recordings. Use the signal level reported by your access point if you need this diagnostic. The wireless MAC address sensor remains available.
+
 **SD card used** and **SD card available** report GiB for the mounted card. Storage and encoder diagnostics refresh every five minutes. **Video resolution** and **Video frame rate** display the dimensions and configured FPS reported by the main encoder.
 
 **Doorbell tone** selects Classic Doorbell, Four-Tone Doorbell, or Melody. **Night vision mode** sets On, Off, or Auto for the infrared lights and the camera’s color mode together. **Wide dynamic range (WDR)** controls image processing in high-contrast scenes. **Daylight saving time** sets the local camera clock’s DST flag.
